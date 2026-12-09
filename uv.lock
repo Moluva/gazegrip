@@ -603,7 +603,7 @@ dependencies = [
     { name = "pynput" },
     { name = "rapidocr-onnxruntime" },
     { name = "uiautomation", marker = "sys_platform == 'win32'" },
-    { name = "winsdk", marker = "sys_platform == 'win32'" },
+    { name = "winsdk", marker = "python_full_version < '3.13' and sys_platform == 'win32'" },
 ]
 
 [package.optional-dependencies]
@@ -624,7 +624,7 @@ requires-dist = [
     { name = "rapidocr-onnxruntime", specifier = ">=1.4.4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "uiautomation", marker = "sys_platform == 'win32'", specifier = ">=2.0.20" },
-    { name = "winsdk", marker = "sys_platform == 'win32'", specifier = ">=1.0.0b8" },
+    { name = "winsdk", marker = "python_full_version < '3.13' and sys_platform == 'win32'", specifier = ">=1.0.0b8" },
 ]
 provides-extras = ["dev"]
 

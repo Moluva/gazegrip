@@ -516,7 +516,8 @@ Design rules:
 - **Accessibility trees** are Windows-only for now; macOS AX and Linux AT-SPI
   are on the roadmap.
 - **Windows OCR** needs the language pack installed; otherwise RapidOCR's
-  Latin coverage is used.
+  Latin coverage is used. The `winsdk` wheel currently stops at Python 3.12;
+  on Python 3.13 Windows, gazegrip uses RapidOCR automatically.
 - **Elevated windows** cannot be automated from a non-elevated process (UIPI),
   and UAC's secure desktop cannot be controlled.
 - **Wayland** limits global capture/input; use X11 or a portal.

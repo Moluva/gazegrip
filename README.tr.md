@@ -196,7 +196,8 @@ gazegrip audit -n 20
 - Electron/Chromium uygulamaları (VS Code, Slack, Discord…) çoğu zaman boş UIA
   `Pane` döndürür; orada OCR kullanılır.
 - Erişilebilirlik ağacı şu an yalnızca Windows.
-- Windows OCR için dil paketi gerekir.
+- Windows OCR için dil paketi gerekir; ayrıca `winsdk` wheel'i şu an Python
+  3.12'de bitiyor. Python 3.13'te gazegrip otomatik olarak RapidOCR kullanır.
 - Yönetici pencereleri ve UAC güvenli masaüstü kontrol edilemez.
 - Bu bir **sandbox değildir**; makineyi zaten kontrol edebilen kullanıcı için
   yerel bir otomasyon aracıdır.

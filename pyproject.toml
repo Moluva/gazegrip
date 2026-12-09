@@ -41,7 +41,8 @@ dependencies = [
     "pynput>=1.7.6",
     "rapidocr-onnxruntime>=1.4.4",
     "uiautomation>=2.0.20 ; sys_platform == 'win32'",
-    "winsdk>=1.0.0b8 ; sys_platform == 'win32'",
+    # winsdk publishes wheels up to CPython 3.12; on 3.13 we fall back to RapidOCR.
+    "winsdk>=1.0.0b8 ; sys_platform == 'win32' and python_version < '3.13'",
 ]
 
 [project.optional-dependencies]
