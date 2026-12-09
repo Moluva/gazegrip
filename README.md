@@ -6,7 +6,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/gazegrip.svg)](https://pypi.org/project/gazegrip/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MCP](https://img.shields.io/badge/protocol-MCP-6f42c1.svg)](https://modelcontextprotocol.io)
-[![GitHub](https://img.shields.io/badge/GitHub-imKryvon%2Fgazegrip-181717?logo=github)](https://github.com/imKryvon/gazegrip)
+[![GitHub](https://img.shields.io/badge/GitHub-Moluva%2Fgazegrip-181717?logo=github)](https://github.com/Moluva/gazegrip)
 
 gazegrip is one local [MCP](https://modelcontextprotocol.io) server that lets
 **any AI agent see your screen and use your mouse, keyboard and windows** — on
@@ -91,7 +91,7 @@ gazegrip doctor
 > **Before the first PyPI release** you can run straight from the repository:
 >
 > ```bash
-> uvx --from git+https://github.com/imKryvon/gazegrip gazegrip serve
+> uvx --from git+https://github.com/Moluva/gazegrip gazegrip serve
 > ```
 
 `doctor` prints a JSON report for screens, cursor, windows, clipboard and the
