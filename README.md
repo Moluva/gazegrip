@@ -88,6 +88,12 @@ pipx install gazegrip
 gazegrip doctor
 ```
 
+> **Before the first PyPI release** you can run straight from the repository:
+>
+> ```bash
+> uvx --from git+https://github.com/imKryvon/gazegrip gazegrip serve
+> ```
+
 `doctor` prints a JSON report for screens, cursor, windows, clipboard and the
 active OCR engine:
 

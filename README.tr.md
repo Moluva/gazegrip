@@ -40,6 +40,12 @@ pipx install gazegrip     # veya kalıcı kur
 gazegrip doctor           # ekran, imleç, pencere, pano ve OCR kontrolü
 ```
 
+> **İlk PyPI sürümünden önce** doğrudan repodan çalıştırabilirsin:
+>
+> ```bash
+> uvx --from git+https://github.com/imKryvon/gazegrip gazegrip serve
+> ```
+
 ## Bir istemciye bağlama
 
 Komut her yerde aynı: `uvx gazegrip serve` (stdio).
