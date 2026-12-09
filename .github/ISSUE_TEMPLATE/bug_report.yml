@@ -1,0 +1,49 @@
+name: Bug report
+description: Something is not working as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For security issues, use a private security
+        advisory instead (see SECURITY.md).
+
+        Many problems start with `gazegrip doctor`; please include its output.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the tool call, the expected result and the actual result.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: gazegrip doctor output
+      description: Run `gazegrip doctor` and paste the JSON.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: gazegrip version
+      placeholder: output of `gazegrip --version`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS and Python
+      placeholder: Windows 11 24H2, Python 3.12 / Ubuntu 24.04 X11, Python 3.11
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: Claude Desktop / Cline / OpenCode / Cursor / custom
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or audit entries
+      description: Relevant lines from `gazegrip audit -n 20` (secrets are redacted).
+      render: json

@@ -1,0 +1,33 @@
+{
+  "name": "notepad type and verify",
+  "defaults": {
+    "timeout_s": 10
+  },
+  "steps": [
+    {
+      "action": "wait_for_window",
+      "query": "Notepad",
+      "state": "visible",
+      "description": "Notepad must already be open"
+    },
+    {
+      "action": "focus",
+      "query": "Notepad"
+    },
+    {
+      "action": "type",
+      "text": "hello from gazegrip"
+    },
+    {
+      "action": "assert_text",
+      "text": "hello from gazegrip",
+      "description": "The editor must actually contain the text"
+    },
+    {
+      "action": "screenshot",
+      "save": "snapshots/notepad.png",
+      "mark": "ocr",
+      "description": "Keep a boxed screenshot as evidence"
+    }
+  ]
+}
