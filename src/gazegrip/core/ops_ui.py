@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import time
 
+from ..platforms.accessibility import Element
 from ..security import Risk
-from . import ops
+from . import ops, vision_cache
 from .context import Context
 
 
@@ -15,6 +16,48 @@ def _require_backend(ctx: Context) -> None:
             "The accessibility tree is not available on this platform yet. "
             "Use screenshot + mouse_click, or run gazegrip on Windows."
         )
+
+
+def _candidates(
+    ctx: Context,
+    query: str,
+    role: str | None,
+    window: str | None,
+    *,
+    min_score: float = 0.6,
+    max_results: int = 5,
+) -> list[tuple[Element, dict]]:
+    """Scored elements, with disabled duplicates removed when possible.
+
+    A disabled control with the same name must not block the enabled one, so
+    enabled elements win whenever there is at least one.
+    """
+    scored = ctx.accessibility.find_all(
+        query=query, role=role, window=window, min_score=min_score
+    )
+    items: list[tuple[Element, dict]] = []
+    for score, element in scored:
+        entry = element.as_dict()
+        entry["match_score"] = score
+        items.append((element, entry))
+    enabled = [(element, entry) for element, entry in items if element.enabled]
+    chosen = enabled or items
+    return chosen[: max(1, max_results)]
+
+
+def _ambiguous(items: list[tuple[Element, dict]]) -> bool:
+    return len(items) > 1
+
+
+def _refuse(items: list[tuple[Element, dict]], what: str) -> dict:
+    return {
+        "clicked": False,
+        "found": True,
+        "ambiguous": True,
+        "candidates": [entry for _element, entry in items],
+        "hint": f"Several elements match {what}. Narrow with window= or role=, "
+        "pass index=N, or set require_unique=False if any match is acceptable.",
+    }
 
 
 def ui_tree(
@@ -46,7 +89,15 @@ def ui_find(
     query: str,
     role: str | None = None,
     window: str | None = None,
+    min_score: float = 0.6,
+    max_results: int = 5,
 ) -> dict:
+    """Find elements by accessible name, reporting every candidate.
+
+    ``ambiguous`` is true when more than one distinct control matches. That is
+    the same rule as text and image search: look before you click. ``element``
+    is the best candidate, kept for callers that only need one.
+    """
     ctx.security.require(
         tool="ui_find",
         scope="read",
@@ -55,10 +106,19 @@ def ui_find(
         args={"query": query, "role": role, "window": window},
     )
     _require_backend(ctx)
-    element = ctx.accessibility.find(query=query, role=role, window=window)
-    if element is None:
-        return {"found": False, "query": query}
-    return {"found": True, "element": element.as_dict()}
+    items = _candidates(
+        ctx, query, role, window, min_score=min_score, max_results=max_results
+    )
+    if not items:
+        return {"found": False, "ambiguous": False, "query": query, "candidates": []}
+    return {
+        "found": True,
+        "ambiguous": _ambiguous(items),
+        "query": query,
+        "count": len(items),
+        "element": items[0][1],
+        "candidates": [entry for _element, entry in items],
+    }
 
 
 def ui_click(
@@ -70,7 +130,15 @@ def ui_click(
     y: int | None = None,
     button: str = "left",
     clicks: int = 1,
+    min_score: float = 0.6,
+    index: int | None = None,
+    require_unique: bool = True,
 ) -> dict:
+    """Click an element by name, refusing when the name is not unique.
+
+    ``require_unique`` (default on) returns the candidates instead of clicking
+    an arbitrary one. ``index`` chooses a specific candidate from ``ui_find``.
+    """
     ctx.security.require(
         tool="ui_click",
         scope="input",
@@ -81,24 +149,53 @@ def ui_click(
 
     if query:
         _require_backend(ctx)
-        element = ctx.accessibility.find(query=query, role=role, window=window)
-        if element is None:
-            return {"clicked": False, "reason": f"no element matching '{query}'"}
+        items = _candidates(ctx, query, role, window, min_score=min_score)
+        if not items:
+            return {
+                "clicked": False,
+                "found": False,
+                "reason": f"no element matching '{query}'",
+            }
+        if index is not None:
+            if not 0 <= index < len(items):
+                return {
+                    "clicked": False,
+                    "found": True,
+                    "ambiguous": _ambiguous(items),
+                    "reason": f"index {index} is out of range ({len(items)} candidates)",
+                    "candidates": [entry for _element, entry in items],
+                }
+            element = items[index][0]
+        elif require_unique and _ambiguous(items):
+            return _refuse(items, f"'{query}'")
+        else:
+            element = items[0][0]
 
         if button == "left" and clicks == 1 and ctx.accessibility.invoke(element):
+            vision_cache.invalidate()
             return {
                 "clicked": True,
                 "method": "uia-invoke",
+                "ambiguous": _ambiguous(items),
+                "candidates": [entry for _element, entry in items],
                 "element": element.as_dict(),
             }
 
         cx, cy = element.center
         ctx.pointer.click(cx, cy, button=button, clicks=clicks)
-        return {"clicked": True, "method": "mouse", "element": element.as_dict()}
+        vision_cache.invalidate()
+        return {
+            "clicked": True,
+            "method": "mouse",
+            "ambiguous": _ambiguous(items),
+            "candidates": [entry for _element, entry in items],
+            "element": element.as_dict(),
+        }
 
     if x is None or y is None:
         raise ValueError("provide either 'query' or both 'x' and 'y'")
     ctx.pointer.click(x, y, button=button, clicks=clicks)
+    vision_cache.invalidate()
     return {"clicked": True, "method": "mouse", "at": [x, y]}
 
 
@@ -108,6 +205,8 @@ def ui_set_value(
     text: str,
     role: str | None = None,
     window: str | None = None,
+    min_score: float = 0.6,
+    require_unique: bool = True,
 ) -> dict:
     ctx.security.require(
         tool="ui_set_value",
@@ -118,11 +217,24 @@ def ui_set_value(
     )
     _require_backend(ctx)
 
-    element = ctx.accessibility.find(query=query, role=role or "Edit", window=window)
-    if element is None:
+    items = _candidates(
+        ctx, query, role or "Edit", window, min_score=min_score
+    )
+    if not items:
         return {"updated": False, "reason": f"no edit field matching '{query}'"}
+    if require_unique and _ambiguous(items):
+        return {
+            "updated": False,
+            "found": True,
+            "ambiguous": True,
+            "candidates": [entry for _element, entry in items],
+            "hint": "Several fields match. Narrow with window= or role=, or pass "
+            "require_unique=False to fill the best match.",
+        }
 
+    element = items[0][0]
     if ctx.accessibility.set_value(element, text):
+        vision_cache.invalidate()
         return {"updated": True, "method": "uia-value", "element": element.as_dict()}
 
     # Fallback: focus the field, select all, then type.

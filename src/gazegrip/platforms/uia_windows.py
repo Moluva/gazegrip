@@ -174,7 +174,7 @@ class WindowsAccessibility:
         self._walk(root, min(max(depth, 1), 8), [max_nodes], elements, include_text)
         return elements
 
-    def find(
+    def find_all(
         self,
         *,
         query: str,
@@ -182,16 +182,23 @@ class WindowsAccessibility:
         window: str | None = None,
         depth: int = 5,
         max_nodes: int = 400,
-    ) -> Element | None:
+        min_score: float = 0.6,
+    ) -> list[tuple[float, Element]]:
+        """Every element whose name matches, best first.
+
+        Duplicates are real: a button and its text child often share a name,
+        and two toolbars can both have a "Close". Nested duplicates at the same
+        place are collapsed so they do not look like an ambiguity; genuinely
+        separate controls are kept, and the caller decides.
+        """
         elements = self.snapshot(
             window=window, depth=depth, max_nodes=max_nodes, include_text=False
         )
         needle = query.strip().casefold()
         if not needle:
-            return None
+            return []
 
-        best: Element | None = None
-        best_score = 0.0
+        scored: list[tuple[float, Element]] = []
         for element in elements:
             if role and role.casefold() not in element.role.casefold():
                 continue
@@ -206,11 +213,40 @@ class WindowsAccessibility:
                 score = 0.8
             else:
                 score = difflib.SequenceMatcher(None, needle, name).ratio() * 0.75
-            if score > best_score:
-                best_score = score
-                best = element
+            if score >= min_score:
+                scored.append((round(score, 4), element))
 
-        return best if best_score >= 0.6 else None
+        scored.sort(key=lambda item: (item[0], -item[1].depth), reverse=True)
+        unique: list[tuple[float, Element]] = []
+        for score, element in scored:
+            cx, cy = element.center
+            duplicate = any(
+                other.role == element.role
+                and abs(other.center[0] - cx) <= 4
+                and abs(other.center[1] - cy) <= 4
+                for _score, other in unique
+            )
+            if not duplicate:
+                unique.append((score, element))
+        return unique
+
+    def find(
+        self,
+        *,
+        query: str,
+        role: str | None = None,
+        window: str | None = None,
+        depth: int = 5,
+        max_nodes: int = 400,
+    ) -> Element | None:
+        matches = self.find_all(
+            query=query,
+            role=role,
+            window=window,
+            depth=depth,
+            max_nodes=max_nodes,
+        )
+        return matches[0][1] if matches else None
 
     def invoke(self, element: Element) -> bool:
         with self._lock:

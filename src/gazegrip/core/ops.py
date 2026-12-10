@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ..platforms.base import Capture
 from ..security import Risk
+from . import vision_cache
 from .context import Context
 
 
@@ -261,6 +262,7 @@ def mouse_move(ctx: Context, x: int, y: int, duration_ms: int = 0) -> dict:
         args={"x": x, "y": y},
     )
     ctx.pointer.move(x, y, duration_ms=duration_ms)
+    vision_cache.invalidate()
     return {"x": x, "y": y}
 
 
@@ -280,6 +282,7 @@ def mouse_click(
         args={"x": x, "y": y, "button": button, "clicks": clicks},
     )
     ctx.pointer.click(x, y, button=button, clicks=clicks, interval_ms=interval_ms)
+    vision_cache.invalidate()
     return {"x": x, "y": y, "button": button, "clicks": clicks}
 
 
@@ -302,6 +305,7 @@ def mouse_drag(
     ctx.pointer.drag(
         from_x, from_y, to_x, to_y, button=button, duration_ms=duration_ms
     )
+    vision_cache.invalidate()
     return {"from": [from_x, from_y], "to": [to_x, to_y]}
 
 
@@ -320,6 +324,7 @@ def mouse_scroll(
         args={"dx": dx, "dy": dy},
     )
     ctx.pointer.scroll(dx, dy, x=x, y=y)
+    vision_cache.invalidate()
     return {"dx": dx, "dy": dy}
 
 
@@ -346,6 +351,7 @@ def type_text(
 
     if used == "type":
         ctx.pointer.type(text, interval_ms=interval_ms)
+        vision_cache.invalidate()
         return {"typed": len(text), "method": "type"}
 
     # Clipboard paste is the reliable path for non-ASCII / emoji input.
@@ -357,6 +363,7 @@ def type_text(
         ctx.pointer.press(combo)
     finally:
         ctx.clipboard.write(previous)
+    vision_cache.invalidate()
     return {"typed": len(text), "method": "paste"}
 
 
@@ -369,6 +376,7 @@ def key_press(ctx: Context, combo: str) -> dict:
         args={"combo": combo},
     )
     ctx.pointer.press(combo)
+    vision_cache.invalidate()
     return {"combo": combo}
 
 
@@ -393,6 +401,7 @@ def window_focus(ctx: Context, query: str) -> dict:
         args={"query": query},
     )
     match = ctx.windows.focus(query)
+    vision_cache.invalidate()
     if match is None:
         return {"found": False, "query": query}
     return {"found": True, "window": match.as_dict()}

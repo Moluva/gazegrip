@@ -356,6 +356,11 @@ def match_template(
     screen_gray = cv2.cvtColor(screen_bgr, cv2.COLOR_BGR2GRAY)
     template_gray = cv2.cvtColor(template_bgr, cv2.COLOR_BGR2GRAY)
 
+    if float(template_gray.std()) < 1e-3:
+        raise ValueError(
+            "template has no contrast (solid colour); crop an area with visible detail"
+        )
+
     if (
         template_gray.shape[0] > screen_gray.shape[0]
         or template_gray.shape[1] > screen_gray.shape[1]

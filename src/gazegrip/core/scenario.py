@@ -41,9 +41,11 @@ ACTIONS = (
     "scroll",
     "click_text",
     "click_image",
+    "pick_text",
     "type",
     "key",
     "wait",
+    "wait_until_stable",
     "wait_for_text",
     "wait_for_change",
     "wait_for_window",
@@ -57,6 +59,7 @@ ACTIONS = (
     "screenshot",
     "windows",
     "ui_tree",
+    "ui_find",
     "ui_click",
     "ui_set_value",
     "shell",
@@ -142,8 +145,27 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             clicks=get("clicks", 1),
             scale=get("scale", 1.0),
             engine=get("engine"),
+            context=get("context"),
+            context_score=get("context_score", 0.75),
+            index=get("index"),
+            require_unique=get("require_unique", False),
         )
         return bool(result.get("clicked")), result
+
+    if action == "pick_text":
+        result = ops_vision.pick_text(
+            ctx,
+            _need(step, "text"),
+            monitor=get("monitor", 0),
+            region=get("region"),
+            min_score=get("min_score", 0.5),
+            max_results=get("max_results", 5),
+            scale=get("scale", 1.0),
+            engine=get("engine"),
+            context=get("context"),
+            context_score=get("context_score", 0.75),
+        )
+        return bool(result.get("found")), result
 
     if action == "click_image":
         result = ops_vision.click_image(
@@ -152,6 +174,10 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             monitor=get("monitor", 0),
             region=get("region"),
             threshold=get("threshold", 0.8),
+            button=get("button", "left"),
+            max_results=get("max_results", 5),
+            index=get("index"),
+            require_unique=get("require_unique", True),
         )
         return bool(result.get("clicked")), result
 
@@ -170,6 +196,17 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
     if action == "wait":
         return True, ops.wait(ctx, seconds=get("seconds", 1.0))
 
+    if action == "wait_until_stable":
+        result = ops_wait.wait_until_stable(
+            ctx,
+            monitor=get("monitor", 0),
+            region=get("region"),
+            timeout_s=get("timeout_s", 15.0),
+            quiet_s=get("quiet_s", 0.8),
+            threshold=get("threshold", 0.002),
+        )
+        return bool(result.get("satisfied")), result
+
     if action == "wait_for_text":
         result = ops_wait.wait_for_text(
             ctx,
@@ -181,6 +218,8 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             scale=get("scale", 1.0),
             until=get("until", "appear"),
             engine=get("engine"),
+            context=get("context"),
+            context_score=get("context_score", 0.75),
         )
         return bool(result.get("satisfied")), result
 
@@ -224,6 +263,8 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             max_results=get("max_results", 3),
             scale=get("scale", 1.0),
             engine=get("engine"),
+            context=get("context"),
+            context_score=get("context_score", 0.75),
         )
         return bool(result.get("found")), result
 
@@ -237,6 +278,8 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             max_results=get("max_results", 1),
             scale=get("scale", 1.0),
             engine=get("engine"),
+            context=get("context"),
+            context_score=get("context_score", 0.75),
         )
         return not result.get("found"), result
 
@@ -280,6 +323,8 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             region=get("region"),
             min_score=get("min_score", 0.5),
             max_results=get("max_results", 5),
+            context=get("context"),
+            context_score=get("context_score", 0.75),
         )
         return True, result
 
@@ -318,8 +363,22 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             y=get("y"),
             button=get("button", "left"),
             clicks=get("clicks", 1),
+            min_score=get("min_score", 0.6),
+            index=get("index"),
+            require_unique=get("require_unique", True),
         )
         return bool(result.get("clicked")), result
+
+    if action == "ui_find":
+        result = ops_ui.ui_find(
+            ctx,
+            _need(step, "query"),
+            role=get("role"),
+            window=get("window"),
+            min_score=get("min_score", 0.6),
+            max_results=get("max_results", 5),
+        )
+        return bool(result.get("found")), result
 
     if action == "ui_set_value":
         result = ops_ui.ui_set_value(
@@ -328,6 +387,8 @@ def _result(action: str, step: dict, ctx: Context) -> tuple[bool, dict]:
             _need(step, "text"),
             role=get("role"),
             window=get("window"),
+            min_score=get("min_score", 0.6),
+            require_unique=get("require_unique", True),
         )
         return bool(result.get("updated")), result
 

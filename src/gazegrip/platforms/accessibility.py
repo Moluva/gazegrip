@@ -62,6 +62,17 @@ class Accessibility(Protocol):
         max_nodes: int = 400,
     ) -> Element | None: ...
 
+    def find_all(
+        self,
+        *,
+        query: str,
+        role: str | None = None,
+        window: str | None = None,
+        depth: int = 5,
+        max_nodes: int = 400,
+        min_score: float = 0.6,
+    ) -> list[tuple[float, Element]]: ...
+
     def invoke(self, element: Element) -> bool: ...
 
     def set_value(self, element: Element, text: str) -> bool: ...
@@ -82,6 +93,9 @@ class UnavailableAccessibility:
         self._fail()
 
     def find(self, **_kwargs) -> Element | None:
+        self._fail()
+
+    def find_all(self, **_kwargs) -> list[tuple[float, Element]]:
         self._fail()
 
     def invoke(self, _element: Element) -> bool:

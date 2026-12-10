@@ -86,22 +86,58 @@ Komut her yerde aynı: `uvx gazegrip serve` (stdio).
 
 ## Neler yapabilir?
 
-- **Görmek:** `screenshot`, `ocr`, `find_text`, `ui_tree`, `find_image`
+- **Görmek:** `screenshot`, `ocr`, `find_text`, `pick_text`, `ui_tree`,
+  `ui_find`, `find_image`
 - **Kullanmak:** `mouse_click`, `mouse_drag`, `mouse_scroll`, `type_text`,
   `key_press`, `window_focus`, `ui_click`, `ui_set_value`
 - **Beklemek:** `wait_for_text`, `wait_for_change`, `wait_for_window`,
-  `wait_for_image` — sabit `sleep` yerine gerçek durumu bekler
+  `wait_for_image`, `wait_until_stable` — sabit `sleep` yerine gerçek durumu
+  bekler; ekran değişmediği sürece OCR'ı tekrarlamaz
+- **Belirsizliği çözmek:** metin, görsel ve erişilebilirlik aramaları tüm
+  adayları döndürür; aynı etikette iki hedef varsa tıklama araçları tahmin
+  etmek yerine reddeder (`require_unique`, `context`, `index`)
 - **Doğrulamak:** `screenshot(mark="ocr", save="kanit.png")` kutuları numaralı
   çizer; `gazegrip run senaryo.json` PASS/FAIL raporu verir
 - **İzlemek:** `gazegrip watch` tarayıcıda canlı MJPEG akışı
 
-Önerilen sıra: `window_focus` + kısayol → `ui_tree`/`ui_click` → `find_text` →
-`find_image` → ham koordinat.
+Önerilen sıra: `window_focus` + kısayol → `ui_tree`/`ui_find`/`ui_click` →
+`find_text` → `find_image` → ham koordinat.
+
+## Aynı etiket, iki hedef
+
+Bu Discord'a özel değil: her arayüzde iki kontrol aynı etiketi taşıyabilir
+(iki botun `/rank` komutu, arkadaki sayfanın ve diyaloğun "Kaydet" düğmesi,
+listede tekrar eden kapatma ikonu, iki "Ara" alanı). İlk eşleşmeye tıklamak
+yazı tura atmaktır.
+
+```python
+pick_text("/rank")                    # ambiguous=True, iki satır
+pick_text("/rank", context="Tatsu")   # tek satır: aynı satırda Tatsu yazıyor
+click_text("/rank", context="Tatsu")  # context aynı görsel satırda olmalı
+ui_find("Kaydet")                     # iki aday: düğme ve menü öğesi
+click_image("icons/kapat.png", index=2)
+```
+
+`click_text`, `click_image`, `ui_click` ve `ui_set_value` varsayılan olarak
+`require_unique=true` ile çalışır: birden fazla farklı hedef eşleşirse hiçbir
+şeye dokunmadan adayları döndürür. `index=N` bilinçli seçim, `context` ise
+metin aramasında aynı satırdaki ayırt edici kelimedir.
+
+## Hız: beklemek değil, durumu izlemek
+
+Bir kare ve bir OCR sonucu `GAZEGRIP_CACHE_MS` (varsayılan 1000 ms) boyunca
+yeniden kullanılır; her girdi eylemi (tıklama, tuş, yazma, kaydırma, odak)
+önbelleği hemen temizler. Bu yüzden `pick_text` → `click_text` → `find_text`
+zinciri aynı ekranda tek OCR yapar ve `cached: true` döner. `wait_for_*`
+her zaman taze kare alır ama pikseller değişmedikçe OCR'ı atlar; kısa aralık
+(0.2 sn) bu yüzden ucuzdur. `GAZEGRIP_CACHE_MS=0` ile tamamen kapatılabilir.
 
 ## Bekleme (sabit süre değil)
 
 ```json
 { "action": "wait_for_text", "text": "Kaydedildi", "timeout_s": 15 }
+{ "action": "wait_for_text", "text": "/rank", "context": "Tatsu", "timeout_s": 5 }
+{ "action": "wait_until_stable", "region": "0,0,600,400", "quiet_s": 0.6 }
 { "action": "wait_for_change", "region": "0,0,600,200", "threshold": 0.02 }
 { "action": "wait_for_window", "query": "Discord", "state": "focused" }
 ```

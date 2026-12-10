@@ -78,3 +78,13 @@ def test_encode_rejects_empty_image() -> None:
 def test_decode_rejects_garbage() -> None:
     with pytest.raises(ValueError):
         decode_image(b"not an image")
+
+
+def test_match_template_rejects_a_solid_colour_template() -> None:
+    from gazegrip.vision import match_template
+
+    with pytest.raises(ValueError, match="contrast"):
+        match_template(
+            np.zeros((50, 50, 3), np.uint8),
+            np.full((10, 10, 3), 255, np.uint8),
+        )

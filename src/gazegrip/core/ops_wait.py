@@ -13,7 +13,7 @@ from __future__ import annotations
 import time
 
 from ..security import Risk
-from ..vision import decode_image
+from ..vision import decode_image, recognize
 from . import ops_vision
 from .context import Context
 
@@ -44,7 +44,7 @@ def wait_for_text(
     ctx: Context,
     text: str,
     timeout_s: float = 15.0,
-    interval_s: float = 0.4,
+    interval_s: float = 0.2,
     monitor: int = 0,
     region: str | None = None,
     min_score: float = 0.5,
@@ -52,11 +52,25 @@ def wait_for_text(
     enhance: bool = False,
     engine: str | None = None,
     until: str = "appear",
+    context: str | None = None,
+    context_score: float = 0.75,
+    change_threshold: float = 0.0002,
 ) -> dict:
-    """Wait until text appears (``until="appear"``) or disappears."""
+    """Wait until text appears (``until="appear"``) or disappears.
+
+    ``context`` requires the same visual row to contain that word too, which
+    makes menu waits specific (``text="/rank", context="Tatsu"``).
+
+    OCR runs only when the pixels actually changed (``change_threshold`` is the
+    fraction of changed pixels that counts as a change). Polling an unchanged
+    screen therefore costs one cheap capture per attempt instead of a full OCR
+    pass, which is what makes short intervals affordable.
+    """
     until = until.strip().lower()
     if until not in {"appear", "disappear"}:
         raise ValueError("until must be 'appear' or 'disappear'")
+    if not 0 <= change_threshold <= 1:
+        raise ValueError("change_threshold must be between 0 and 1")
     _validate(timeout_s, interval_s)
 
     ctx.security.require(
@@ -64,47 +78,61 @@ def wait_for_text(
         scope="read",
         risk=Risk.SAFE,
         summary=f"wait for text '{text}' to {until} (timeout {timeout_s:g}s)",
-        args={"text": text, "until": until},
+        args={"text": text, "until": until, "context": context},
     )
 
     start = time.monotonic()
     attempts = 0
-    last: dict = {"found": False, "matches": [], "engine": None}
+    ocr_runs = 0
+    baseline = None
+    last: dict = {
+        "found": False,
+        "matches": [],
+        "rows": [],
+        "ambiguous": False,
+        "engine": None,
+    }
     while True:
         attempts += 1
-        last = ops_vision.find_text_raw(
-            ctx,
-            text,
-            monitor=monitor,
-            region=region,
-            min_score=min_score,
-            max_results=3,
-            scale=scale,
-            enhance=enhance,
-            engine=engine,
+        capture, _cached = ops_vision.capture_frame(
+            ctx, monitor, region, fresh=True
         )
+        image = decode_image(capture.data)
+        if baseline is None or _diff(baseline, image)[0] >= change_threshold:
+            blocks, used = recognize(
+                image,
+                origin=(capture.left, capture.top),
+                scale=scale,
+                grayscale=False,
+                enhance=enhance,
+                engine=engine,
+            )
+            last = ops_vision.text_result(
+                blocks,
+                used,
+                text,
+                min_score=min_score,
+                max_results=3,
+                context=context,
+                context_score=context_score,
+            )
+            baseline = image
+            ocr_runs += 1
+
         satisfied = last["found"] if until == "appear" else not last["found"]
-        if satisfied:
+        if satisfied or time.monotonic() - start >= timeout_s:
             return {
-                "satisfied": True,
-                "timed_out": False,
+                "satisfied": satisfied,
+                "timed_out": not satisfied,
                 "found": last["found"],
                 "until": until,
                 "elapsed_s": _elapsed(start),
                 "attempts": attempts,
+                "ocr_runs": ocr_runs,
                 "engine": last.get("engine"),
+                "ambiguous": last.get("ambiguous", False),
                 "matches": last["matches"],
-            }
-        if time.monotonic() - start >= timeout_s:
-            return {
-                "satisfied": False,
-                "timed_out": True,
-                "found": last["found"],
-                "until": until,
-                "elapsed_s": _elapsed(start),
-                "attempts": attempts,
-                "engine": last.get("engine"),
-                "matches": last["matches"],
+                "rows": last.get("rows", []),
             }
         _pause(interval_s, start, timeout_s)
 
@@ -200,6 +228,70 @@ def wait_for_change(
         _pause(interval_s, start, timeout_s)
 
 
+def wait_until_stable(
+    ctx: Context,
+    monitor: int = 0,
+    region: str | None = None,
+    timeout_s: float = 15.0,
+    interval_s: float = 0.25,
+    quiet_s: float = 0.8,
+    threshold: float = 0.002,
+) -> dict:
+    """Wait until the picture stops changing for ``quiet_s`` seconds.
+
+    Menus and animated panels are the usual reason an OCR read lands on a
+    half-drawn list. Settle first, then read or click.
+    """
+    _validate(timeout_s, interval_s)
+    if quiet_s < 0:
+        raise ValueError("quiet_s must be >= 0")
+    if not 0 < threshold <= 1:
+        raise ValueError("threshold must be between 0 and 1 (fraction of pixels)")
+
+    ctx.security.require(
+        tool="wait_until_stable",
+        scope="read",
+        risk=Risk.SAFE,
+        summary=f"wait for screen to settle monitor={monitor} region={region}",
+    )
+
+    baseline, _capture = _frame(ctx, monitor, region)
+    start = time.monotonic()
+    last_change = start
+    attempts = 0
+    last_ratio = 0.0
+    while True:
+        attempts += 1
+        current, _current_capture = _frame(ctx, monitor, region)
+        ratio, _bbox = _diff(baseline, current)
+        last_ratio = ratio
+        now = time.monotonic()
+        if ratio >= threshold:
+            baseline = current
+            last_change = now
+        if now - last_change >= quiet_s:
+            return {
+                "satisfied": True,
+                "timed_out": False,
+                "stable": True,
+                "quiet_s": quiet_s,
+                "diff": round(last_ratio, 4),
+                "elapsed_s": _elapsed(start),
+                "attempts": attempts,
+            }
+        if now - start >= timeout_s:
+            return {
+                "satisfied": False,
+                "timed_out": True,
+                "stable": False,
+                "quiet_s": quiet_s,
+                "diff": round(last_ratio, 4),
+                "elapsed_s": _elapsed(start),
+                "attempts": attempts,
+            }
+        _pause(interval_s, start, timeout_s)
+
+
 def wait_for_window(
     ctx: Context,
     query: str,
@@ -272,13 +364,21 @@ def wait_for_image(
     ctx: Context,
     template_path: str,
     timeout_s: float = 15.0,
-    interval_s: float = 0.4,
+    interval_s: float = 0.2,
     monitor: int = 0,
     region: str | None = None,
     threshold: float = 0.8,
+    change_threshold: float = 0.0002,
 ) -> dict:
-    """Wait until a template image shows up on screen."""
+    """Wait until a template image shows up on screen.
+
+    Like ``wait_for_text``, the template is matched only when the frame has
+    changed, so a short interval does not spend the whole wait on template
+    matching.
+    """
     _validate(timeout_s, interval_s)
+    if not 0 <= change_threshold <= 1:
+        raise ValueError("change_threshold must be between 0 and 1")
 
     ctx.security.require(
         tool="wait_for_image",
@@ -290,33 +390,35 @@ def wait_for_image(
 
     start = time.monotonic()
     attempts = 0
+    match_runs = 0
+    baseline = None
     last: dict = {"found": False, "matches": []}
     while True:
         attempts += 1
-        last = ops_vision.find_image_raw(
-            ctx,
-            template_path,
-            monitor=monitor,
-            region=region,
-            threshold=threshold,
-            max_results=3,
+        capture, _cached = ops_vision.capture_frame(
+            ctx, monitor, region, fresh=True
         )
-        if last["found"]:
+        image = decode_image(capture.data)
+        if baseline is None or _diff(baseline, image)[0] >= change_threshold:
+            last = ops_vision.image_result(
+                image,
+                template_path,
+                threshold=threshold,
+                max_results=3,
+                origin=(capture.left, capture.top),
+            )
+            baseline = image
+            match_runs += 1
+
+        if last["found"] or time.monotonic() - start >= timeout_s:
+            satisfied = last["found"]
             return {
-                "satisfied": True,
-                "timed_out": False,
-                "found": True,
+                "satisfied": satisfied,
+                "timed_out": not satisfied,
+                "found": satisfied,
                 "elapsed_s": _elapsed(start),
                 "attempts": attempts,
+                "match_runs": match_runs,
                 "matches": last["matches"],
-            }
-        if time.monotonic() - start >= timeout_s:
-            return {
-                "satisfied": False,
-                "timed_out": True,
-                "found": False,
-                "elapsed_s": _elapsed(start),
-                "attempts": attempts,
-                "matches": [],
             }
         _pause(interval_s, start, timeout_s)

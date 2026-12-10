@@ -1,0 +1,61 @@
+{
+  "name": "discord /rank (Tatsu)",
+  "description": "Runs Tatsu's /rank in the focused Discord channel and verifies the answer. The context field is what separates Tatsu's entry from another bot's /rank.",
+  "defaults": {
+    "timeout_s": 20
+  },
+  "steps": [
+    {
+      "action": "wait_for_window",
+      "query": "Discord",
+      "state": "visible",
+      "description": "Discord must be open, not minimized"
+    },
+    {
+      "action": "focus",
+      "query": "Discord"
+    },
+    {
+      "action": "click_text",
+      "text": "message",
+      "description": "Focus the message box; change this to your UI language if needed"
+    },
+    {
+      "action": "type",
+      "text": "/rank"
+    },
+    {
+      "action": "wait_until_stable",
+      "quiet_s": 0.6,
+      "description": "Let the autocomplete finish drawing"
+    },
+    {
+      "action": "pick_text",
+      "text": "/rank",
+      "context": "Tatsu",
+      "description": "Expect ambiguous=false: only Tatsu's row matches"
+    },
+    {
+      "action": "click_text",
+      "text": "/rank",
+      "context": "Tatsu",
+      "require_unique": true,
+      "description": "Select Tatsu's command, never the duplicate"
+    },
+    {
+      "action": "key",
+      "combo": "enter"
+    },
+    {
+      "action": "wait_for_text",
+      "text": "Rank Card",
+      "timeout_s": 30,
+      "description": "Wait for the bot's answer, not for the text we typed"
+    },
+    {
+      "action": "screenshot",
+      "save": "snapshots/tatsu_rank.png",
+      "mark": "ocr"
+    }
+  ]
+}

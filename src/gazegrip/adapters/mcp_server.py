@@ -12,7 +12,7 @@ import json
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ImageContent, TextContent
 
-from ..core import ops, ops_ui, ops_vision, ops_wait
+from ..core import ops, ops_ui, ops_vision, ops_wait, vision_cache
 from ..core.context import Context
 from ..security import ApprovalRequired, SecurityError
 from ..vision import engine_report
@@ -24,18 +24,43 @@ computer.
 Working loop: look, act, verify.
 1. Call `screen_info` once to learn the display layout.
 2. Call `screenshot` to see the current state before acting.
-3. Act, then verify. Never assume success.
+3. Locate a specific target, act on it, then verify. Never assume success.
 
 To verify without a vision model, use `ocr` (text + coordinates) or
 `screenshot(mark="ocr")` (numbered boxes written to a file a human can open).
-To wait for an app to react, use `wait_for_text` / `wait_for_change` /
-`wait_for_window` / `wait_for_image` instead of a fixed `wait(seconds)`.
+
+**Never act on an ambiguous target.** Two controls can share one label in any
+app: two `/rank` slash commands from different bots, two "Save" buttons, a menu
+item and a toolbar button, a repeated icon. Locating and clicking are separate
+decisions:
+- `pick_text` (OCR), `find_image` (icons) and `ui_find` (accessibility) list
+  every candidate and set `ambiguous: true` when more than one distinct target
+  matches.
+- Narrow the target with `context` (a word on the same visual row), `region`,
+  `window` or `role`; `index` chooses one candidate deliberately.
+- `click_text`, `click_image`, `ui_click` and `ui_set_value` default to
+  `require_unique=true` and refuse with the candidate list rather than guess.
+  Pass `require_unique=false` only when any match is genuinely acceptable.
+- Prefer a path that is unique by construction: a keyboard shortcut, a
+  type-to-filter box, or an accessibility name — before pixel coordinates.
+
+**Be fast by waiting on state, not on the clock.** Do not sleep "just in case":
+- `wait_for_text` / `wait_for_image` / `wait_for_window` return the moment the
+  condition is true; `wait_until_stable` returns once a menu or panel stops
+  animating.
+- Repeated reads within a second reuse the last capture and OCR pass
+  (`cached: true`) and any input action invalidates that cache.
+- Waits only re-run OCR when the pixels changed (`ocr_runs` in the reply), so a
+  short interval is cheap.
+- After sending something, wait for distinctive *response* text (a card title, a
+  name), not for the text you just typed: OCR sees your own input too.
 
 Prefer, in this order:
 1. `window_focus` + `key_press` (keyboard shortcuts are the most reliable).
-2. `ui_tree` / `ui_click` / `ui_set_value` — target elements by name through the
-   OS accessibility tree; no coordinate guessing (Windows).
-3. `find_text` / `click_text` — OCR when the element has no accessibility name.
+2. `ui_tree` / `ui_find` / `ui_click` / `ui_set_value` — target elements by name
+   through the OS accessibility tree; no coordinate guessing (Windows).
+3. `find_text` / `pick_text` / `click_text` — OCR when the element has no
+   accessibility name.
 4. `find_image` / `click_image` — template matching for icons and canvas UIs.
 5. `mouse_click` at raw coordinates — last resort.
 
@@ -105,6 +130,7 @@ def create_server(
             "ok": True,
             "config": ctx.config.describe(),
             "ocr": engine_report(),
+            "cache": vision_cache.describe(),
             "scopes_help": {
                 "read": "screenshots, window list, clipboard read",
                 "input": "mouse, keyboard, clipboard write, window focus",
@@ -329,12 +355,17 @@ def create_server(
         scale: float = 1.0,
         until: str = "appear",
         engine: str | None = None,
+        context: str | None = None,
+        context_score: float = 0.75,
     ) -> dict:
         """Block until text appears (or disappears) on screen.
 
         Returns immediately on success; on timeout returns ok=false with
         kind="timeout". Use this instead of `wait(seconds)` after clicking or
         sending a command. `until="disappear"` waits for a spinner to go away.
+        `context` requires the same visual row to contain that word, so
+        `text="/rank", context="Tatsu"` waits for Tatsu's menu entry
+        specifically.
         """
         try:
             result = ops_wait.wait_for_text(
@@ -347,6 +378,8 @@ def create_server(
                 scale=scale,
                 engine=engine,
                 until=until,
+                context=context,
+                context_score=context_score,
             )
         except Exception as exc:
             return _fail(exc)
@@ -377,6 +410,32 @@ def create_server(
         except Exception as exc:
             return _fail(exc)
         return _wait_reply(result, "Nothing changed on screen within the timeout.")
+
+    @mcp.tool()
+    def wait_until_stable(
+        monitor: int = 0,
+        region: str | None = None,
+        timeout_s: float = 15.0,
+        quiet_s: float = 0.8,
+        threshold: float = 0.002,
+    ) -> dict:
+        """Block until the screen (or a region) stops changing for quiet_s.
+
+        Use this before OCR/clicking a menu or panel that animates in. A list
+        that is still drawing is the usual cause of a wrong or partial read.
+        """
+        try:
+            result = ops_wait.wait_until_stable(
+                ctx,
+                monitor=monitor,
+                region=region,
+                timeout_s=timeout_s,
+                quiet_s=quiet_s,
+                threshold=threshold,
+            )
+        except Exception as exc:
+            return _fail(exc)
+        return _wait_reply(result, "The screen never settled within the timeout.")
 
     @mcp.tool()
     def wait_for_window(
@@ -461,10 +520,30 @@ def create_server(
             return _fail(exc)
 
     @mcp.tool()
-    def ui_find(query: str, role: str | None = None, window: str | None = None) -> dict:
-        """Find one UI element by name (fuzzy) and optional role, e.g. role="Button"."""
+    def ui_find(
+        query: str,
+        role: str | None = None,
+        window: str | None = None,
+        min_score: float = 0.6,
+        max_results: int = 5,
+    ) -> dict:
+        """Find UI elements by name (fuzzy) and optional role, e.g. role="Button".
+
+        Returns every candidate plus `ambiguous`. If two distinct controls match,
+        narrow with `window`/`role` or pick one with `ui_click(index=N)`.
+        """
         try:
-            return {"ok": True, **ops_ui.ui_find(ctx, query, role=role, window=window)}
+            return {
+                "ok": True,
+                **ops_ui.ui_find(
+                    ctx,
+                    query,
+                    role=role,
+                    window=window,
+                    min_score=min_score,
+                    max_results=max_results,
+                ),
+            }
         except Exception as exc:
             return _fail(exc)
 
@@ -477,11 +556,16 @@ def create_server(
         y: int | None = None,
         button: str = "left",
         clicks: int = 1,
+        min_score: float = 0.6,
+        index: int | None = None,
+        require_unique: bool = True,
     ) -> dict:
         """Click a UI element by name (preferred) or at raw coordinates.
 
         Uses the accessibility invoke pattern when possible, so it works even if
-        the window is partially covered.
+        the window is partially covered. `require_unique` (default on) refuses
+        to click when several controls share the name and returns the
+        candidates; pass `index=N` to choose one deliberately.
         """
         try:
             return {
@@ -495,6 +579,9 @@ def create_server(
                     y=y,
                     button=button,
                     clicks=clicks,
+                    min_score=min_score,
+                    index=index,
+                    require_unique=require_unique,
                 ),
             }
         except Exception as exc:
@@ -502,13 +589,27 @@ def create_server(
 
     @mcp.tool()
     def ui_set_value(
-        query: str, text: str, role: str | None = None, window: str | None = None
+        query: str,
+        text: str,
+        role: str | None = None,
+        window: str | None = None,
+        require_unique: bool = True,
     ) -> dict:
-        """Type into a text field found by its accessibility name or label."""
+        """Type into a text field found by its accessibility name or label.
+
+        Refuses when several fields match, rather than filling the wrong one.
+        """
         try:
             return {
                 "ok": True,
-                **ops_ui.ui_set_value(ctx, query, text, role=role, window=window),
+                **ops_ui.ui_set_value(
+                    ctx,
+                    query,
+                    text,
+                    role=role,
+                    window=window,
+                    require_unique=require_unique,
+                ),
             }
         except Exception as exc:
             return _fail(exc)
@@ -556,11 +657,16 @@ def create_server(
         scale: float = 1.0,
         enhance: bool = False,
         engine: str | None = None,
+        context: str | None = None,
+        context_score: float = 0.75,
     ) -> dict:
         """Locate on-screen text and return matches with absolute `center` points.
 
         `min_score` is 0..1; exact/substring matches score highest. Use this when
         a control has no accessibility name. Try `scale=2` for small labels.
+        The reply includes `rows` (visual lines) and `ambiguous`; when two lines
+        match, pass `context` with a word that only appears on the intended row
+        (e.g. `context="Tatsu"` for that bot's `/rank` entry).
         """
         try:
             return {
@@ -575,8 +681,47 @@ def create_server(
                     scale=scale,
                     enhance=enhance,
                     engine=engine,
+                    context=context,
+                    context_score=context_score,
                 ),
             }
+        except Exception as exc:
+            return _fail(exc)
+
+    @mcp.tool()
+    def pick_text(
+        text: str,
+        monitor: int = 0,
+        region: str | None = None,
+        min_score: float = 0.5,
+        max_results: int = 5,
+        scale: float = 1.0,
+        enhance: bool = False,
+        engine: str | None = None,
+        context: str | None = None,
+        context_score: float = 0.75,
+    ) -> dict:
+        """List candidate rows for a label and say whether it is ambiguous.
+
+        Use this before clicking a menu entry. If two entries share a label
+        (two `/rank` commands from different bots), pass `context` with the
+        app/bot name shown on the same row. Each row carries `text`, `center`
+        and `bounds`, so the caller can choose deliberately.
+        """
+        try:
+            return {"ok": True, **ops_vision.pick_text(
+                ctx,
+                text,
+                monitor=monitor,
+                region=region,
+                min_score=min_score,
+                max_results=max_results,
+                scale=scale,
+                enhance=enhance,
+                engine=engine,
+                context=context,
+                context_score=context_score,
+            )}
         except Exception as exc:
             return _fail(exc)
 
@@ -618,8 +763,18 @@ def create_server(
         clicks: int = 1,
         scale: float = 1.0,
         engine: str | None = None,
+        context: str | None = None,
+        context_score: float = 0.75,
+        index: int | None = None,
+        require_unique: bool = True,
     ) -> dict:
-        """Find text with OCR and click its center in one step."""
+        """Find text with OCR and click its center in one step.
+
+        For duplicate labels, pass `context` (a word on the same visual row,
+        e.g. the bot or app name). `require_unique` (default on) refuses to
+        click when several rows match and returns the candidates instead;
+        `index` picks a specific candidate from `pick_text`.
+        """
         try:
             return {
                 "ok": True,
@@ -633,6 +788,10 @@ def create_server(
                     clicks=clicks,
                     scale=scale,
                     engine=engine,
+                    context=context,
+                    context_score=context_score,
+                    index=index,
+                    require_unique=require_unique,
                 ),
             }
         except Exception as exc:
@@ -645,8 +804,17 @@ def create_server(
         region: str | None = None,
         threshold: float = 0.8,
         button: str = "left",
+        max_results: int = 5,
+        index: int | None = None,
+        require_unique: bool = True,
     ) -> dict:
-        """Find a template image and click its center in one step."""
+        """Find a template image and click its center in one step.
+
+        A repeated icon is not a reason to pick one at random: with
+        `require_unique` (default on) the call returns every match instead of
+        clicking. Narrow `region`, pass `index`, or set it to false if any
+        match is acceptable.
+        """
         try:
             return {
                 "ok": True,
@@ -657,6 +825,9 @@ def create_server(
                     region=region,
                     threshold=threshold,
                     button=button,
+                    max_results=max_results,
+                    index=index,
+                    require_unique=require_unique,
                 ),
             }
         except Exception as exc:

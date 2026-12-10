@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.0 - 2026-12-10
+
+### Added
+
+- `pick_text`: lists every visual row that matches a label, with `bounds`,
+  `center` and `ambiguous`. `context=` keeps only rows that also contain a word
+  (the same line), which tells two identically named menu entries apart.
+- `wait_until_stable`: returns once the screen or a region stops animating, so a
+  menu is read after it is drawn instead of after a guessed delay.
+- `ui_find` now returns every matching element with role, bounds and
+  `match_score`, plus `ambiguous`.
+- Short-lived vision cache (`GAZEGRIP_CACHE_MS`, default 1000 ms): a locate →
+  click → verify step reuses one capture and one OCR pass. Any input action
+  invalidates it, and replies carry `cached`.
+- `wait_for_text` / `wait_for_image` only re-run OCR/template matching when the
+  pixels changed, and report `ocr_runs` / `match_runs`.
+- `docs/AGENT_PLAYBOOK.md` and `examples/discord_tatsu_rank.json`.
+
+### Changed
+
+- **`click_text`, `click_image`, `ui_click` and `ui_set_value` now refuse
+  ambiguous targets by default** (`require_unique=true`) and return the
+  candidates. Pass `require_unique=false` to restore the old first-match
+  behavior, or `index=N` to choose deliberately.
+- `find_text` and `find_image` return `rows`/`ambiguous` (text) and every match
+  (image) instead of a single best hit.
+- `wait_for_text` default interval is 0.2 s (OCR is diff-gated, so it is cheap).
+- Scenario runner: new `ui_find`, `wait_until_stable` and `pick_text` actions;
+  `click_text`, `click_image`, `ui_click` and `ui_set_value` accept `context`,
+  `index` and `require_unique`.
+
+### Fixed
+
+- `match_template` rejects a solid-colour template instead of returning
+  meaningless matches everywhere.
+- Clicking an explicit `index` works even when `require_unique=true`.
+
 ## 0.3.0 - 2026-12-09
 
 ### Added

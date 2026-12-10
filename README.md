@@ -40,6 +40,8 @@ coordinates before a click lands.*
 - [Quick tour](#quick-tour)
 - [Tools](#tools)
 - [Deterministic waits](#deterministic-waits)
+- [Ambiguous targets](#ambiguous-targets)
+- [Fast, not slow](#fast-not-slow)
 - [Annotated screenshots](#annotated-screenshots)
 - [Scenarios](#scenarios)
 - [Live preview](#live-preview)
@@ -69,7 +71,9 @@ Most computer-use stacks assume a vision model. gazegrip assumes nothing:
 
 On top of that it is built for reliable automation, not demos:
 
-- **Deterministic waits** — `wait_for_text` / `wait_for_change` / `wait_for_window` / `wait_for_image` instead of `sleep(4)`.
+- **Deterministic waits** — `wait_for_text` / `wait_for_change` / `wait_for_window` / `wait_for_image` / `wait_until_stable` instead of `sleep(4)`.
+- **No blind clicks** — text, image and accessibility locators report every candidate and refuse when the target is ambiguous.
+- **Short-lived reuse** — one capture/OCR pass serves a locate → click → verify step; input invalidates it.
 - **One standard interface** — MCP over stdio or HTTP. Claude Desktop, Cline, Roo, OpenCode, Cursor, your own agent.
 - **Approval-gated** — reading is free; shell and destructive actions ask you first and are written to an audit log.
 - **Cross-platform** — Win32 + UI Automation, macOS Quartz, Linux X11 (`wmctrl` / `xdotool`).
@@ -99,7 +103,7 @@ active OCR engine:
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "platform": "win32",
   "checks": {
     "screen": { "ok": true, "value": [{ "index": 1, "width": 1920, "height": 1080 }] },
@@ -190,11 +194,19 @@ screenshot(max_width=1280)         # look
 window_focus("Discord")            # bring the app forward
 click_text("message")              # OCR finds the box, clicks its center
 type_text("/rank")                 # type
+wait_until_stable(quiet_s=0.6)     # let the autocomplete finish drawing
+pick_text("/rank", context="Tatsu")  # which row belongs to Tatsu?
+click_text("/rank", context="Tatsu", require_unique=True)
 key_press("enter")                 # send
 wait_for_text("rank card")         # return as soon as the bot answers
 ocr(region="...")                  # read the answer
 screenshot(mark="ocr", save="evidence.png")
 ```
+
+`context` is matched inside the same visual row, not anywhere on screen. If two
+menu entries share a label, `pick_text` returns `ambiguous: true` and the
+candidate rows instead of letting the agent guess. See [Ambiguous
+labels](#ambiguous-labels).
 
 The agent instructions in the MCP handshake teach this order:
 
@@ -206,7 +218,7 @@ The agent instructions in the MCP handshake teach this order:
 
 ## Tools
 
-30 tools, all available over MCP. Scopes: `read`, `input`, `system`.
+32 tools, all available over MCP. Scopes: `read`, `input`, `system`.
 
 ### Perception (read)
 
@@ -220,14 +232,16 @@ The agent instructions in the MCP handshake teach this order:
 | `clipboard_read` | Clipboard text |
 | `audit_tail` | Recent audit entries |
 | `ui_tree` | Accessibility tree with names, roles, coordinates |
-| `ui_find` | One element by fuzzy name and optional role |
+| `ui_find` | Elements by fuzzy name; each candidate with role and bounds |
 | `ocr` | All text on screen with scores and centers |
-| `find_text` | Locate text, returns match scores and centers |
-| `find_image` | Locate a template crop (icon/button) |
-| `wait_for_text` | Block until text appears/disappears |
+| `find_text` | Locate text, returns match scores, row text and centers |
+| `pick_text` | List the rows that match a label and flag them as ambiguous |
+| `find_image` | Locate a template crop; returns every match |
+| `wait_for_text` | Block until text appears/disappears; `context=` narrows to one row |
 | `wait_for_change` | Block until pixels change |
 | `wait_for_window` | Block until a window exists/is visible/is focused |
 | `wait_for_image` | Block until a template appears |
+| `wait_until_stable` | Block until the screen (or region) stops animating |
 
 ### Input (input)
 
@@ -241,10 +255,10 @@ The agent instructions in the MCP handshake teach this order:
 | `key_press` | `enter`, `ctrl+s`, `alt+tab`, … |
 | `window_focus` | Bring a window to the foreground |
 | `clipboard_write` | Replace clipboard text |
-| `ui_click` | Click by element name (UIA invoke when possible) |
-| `ui_set_value` | Fill a field by its accessible name |
-| `click_text` | OCR find + click in one step |
-| `click_image` | Template find + click in one step |
+| `ui_click` | Click by element name (UIA invoke when possible); refuses duplicates |
+| `ui_set_value` | Fill a field by its accessible name; refuses duplicates |
+| `click_text` | OCR find + click; `context=`, `index=`, `require_unique=` |
+| `click_image` | Template find + click; `index=`, `require_unique=` |
 
 ### System
 
@@ -261,6 +275,8 @@ real state and return immediately when it changes:
 
 ```json
 { "action": "wait_for_text", "text": "Saved", "timeout_s": 15 }
+{ "action": "wait_for_text", "text": "/rank", "context": "Tatsu", "timeout_s": 5 }
+{ "action": "wait_until_stable", "region": "0,0,600,400", "quiet_s": 0.6 }
 { "action": "wait_for_change", "region": "0,0,600,200", "threshold": 0.02 }
 { "action": "wait_for_window", "query": "Discord", "state": "focused" }
 { "action": "wait_for_image", "template_path": "icons/ok.png" }
@@ -268,6 +284,68 @@ real state and return immediately when it changes:
 
 On timeout they return `ok: false, kind: "timeout"` with `elapsed_s` and
 `attempts`, so the agent can adapt instead of guessing.
+
+`wait_until_stable` is the one to reach for when a panel or menu is still
+animating: it returns once the picture has been quiet for `quiet_s` seconds.
+Reading a half-drawn list is the usual cause of a missing or merged OCR block.
+Waits only re-run OCR when the pixels changed (`ocr_runs` in the reply), so a
+short interval costs a capture, not a full recognition pass.
+
+## Ambiguous targets
+
+This is a general rule, not an app-specific workaround: in any interface two
+controls can carry the same label. Slash commands from two bots, two "Save"
+buttons (a dialog and the page behind it), a toolbar icon repeated in a list,
+two fields both labelled "Search". Clicking "the first match" is a coin flip.
+
+Every locator reports the candidates instead of hiding them:
+
+```python
+pick_text("/rank")                    # found=True, ambiguous=True, two rows
+pick_text("/rank", context="Tatsu")   # one row: the one that also says Tatsu
+ui_find("Save")                       # two candidates with roles and bounds
+find_image("icons/close.png")         # every place the icon appears
+```
+
+Then act deliberately:
+
+```python
+click_text("/rank", context="Tatsu")  # context must be on the same visual row
+click_image("icons/close.png", index=2)
+ui_click("Save", index=0)             # accessibility name + deliberate index
+```
+
+- `click_text`, `click_image`, `ui_click` and `ui_set_value` default to
+  `require_unique=true`: when several distinct targets match they refuse, return
+  `candidates`, and change nothing. `require_unique=false` is the explicit
+  opt-out for "any match is fine".
+- `context` (text) must appear on the **same visual row**, which is what tells
+  one menu entry from an identically named one; `index=N` picks a candidate when
+  no distinguishing text exists.
+- `find_text` returns `rows`, `find_image` returns each match, and `ui_find`
+  returns each element with role and bounds, so a caller can choose by position
+  or role before clicking.
+- Prefer targets that are unique by construction: a keyboard shortcut, a
+  type-to-filter box, or an accessibility name.
+
+The full recipe, including keyboard navigation and Electron caveats, is in
+[`docs/AGENT_PLAYBOOK.md`](docs/AGENT_PLAYBOOK.md). A runnable scenario lives in
+[`examples/discord_tatsu_rank.json`](examples/discord_tatsu_rank.json).
+
+## Fast, not slow
+
+Accuracy and speed pull in opposite directions only when every check re-reads
+the whole screen. gazegrip keeps one capture and one OCR pass alive for
+`GAZEGRIP_CACHE_MS` (default 1000 ms):
+
+- `pick_text` -> `click_text` -> `find_text` on an unchanged screen reuses the
+  same OCR result and returns `cached: true`. Any input action (click, key,
+  type, scroll, focus) drops it immediately.
+- Waits always capture fresh frames, but skip OCR while the pixels are
+  unchanged, so `interval_s=0.2` is affordable.
+- A wait returns on the first satisfied poll; there is no minimum sleep.
+
+Set `GAZEGRIP_CACHE_MS=0` to disable reuse and always read a fresh frame.
 
 ## Annotated screenshots
 
