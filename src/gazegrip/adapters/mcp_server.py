@@ -9,51 +9,65 @@ from __future__ import annotations
 import base64
 import json
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.types import ImageContent, TextContent
 
 from ..core import ops, ops_ui, ops_vision, ops_wait, vision_cache
-from ..core.context import Context
+from ..core.context import Context as GazeContext
 from ..security import ApprovalRequired, SecurityError
 from ..vision import engine_report
+from .ask import ask_choice
 
 INSTRUCTIONS = """\
 You are connected to gazegrip, a bridge that lets you see and control the local
-computer.
+computer. Work in a loop: look, act, verify — with the cheapest tool that
+answers the question.
 
-Working loop: look, act, verify.
-1. Call `screen_info` once to learn the display layout.
-2. Call `screenshot` to see the current state before acting.
-3. Locate a specific target, act on it, then verify. Never assume success.
-
-To verify without a vision model, use `ocr` (text + coordinates) or
-`screenshot(mark="ocr")` (numbered boxes written to a file a human can open).
+**Spend perception, not turns.** A screenshot is an image the caller pays for on
+every later message; text is nearly free. Every extra round trip costs latency.
+- Read text, not pixels, when you only need a label or a position: `find_text`,
+  `pick_text`, `ocr(region=...)`, `ui_find`. They return coordinates with no
+  image.
+- Take a screenshot only when the layout is unknown, after a large visual
+  change, or as proof — not before and after every action. Pass `region=` and
+  `max_width=800..1024`: a full-screen image costs roughly width*height/750
+  tokens.
+- `screenshot(save="...", include_image=false)` writes proof for a human
+  without sending the image to you.
+- `ocr(compact=true)` returns "text@x,y" lines instead of full blocks.
+- One call per intent: `click_text(context=...)` already locates and clicks.
+  Do not chain find -> screenshot -> click -> screenshot.
+- `click_text` / `click_image` / `ui_click` accept `expect_text=...`: the call
+  waits for the result and reports `verified: true|false`, so no follow-up
+  screenshot is needed.
+- Never sleep "just in case": `wait_for_text` / `wait_for_image` /
+  `wait_for_window` return on the first satisfied check; `wait_until_stable`
+  returns once a panel stops animating.
+- Repeated reads within a second reuse the last capture and OCR pass
+  (`cached: true`); any input action invalidates it.
+- Repeated work belongs in a scenario file (`gazegrip run file.json`): one
+  process, no model round trips between steps.
 
 **Never act on an ambiguous target.** Two controls can share one label in any
-app: two `/rank` slash commands from different bots, two "Save" buttons, a menu
-item and a toolbar button, a repeated icon. Locating and clicking are separate
+app: two slash commands from different bots, two "Save" buttons, a menu item
+and a toolbar button, a repeated icon. Locating and clicking are separate
 decisions:
 - `pick_text` (OCR), `find_image` (icons) and `ui_find` (accessibility) list
   every candidate and set `ambiguous: true` when more than one distinct target
   matches.
-- Narrow the target with `context` (a word on the same visual row), `region`,
-  `window` or `role`; `index` chooses one candidate deliberately.
+- Narrow with `context` (a word on the same visual row), `region`, `window` or
+  `role`; `index` chooses one candidate deliberately.
 - `click_text`, `click_image`, `ui_click` and `ui_set_value` default to
   `require_unique=true` and refuse with the candidate list rather than guess.
-  Pass `require_unique=false` only when any match is genuinely acceptable.
-- Prefer a path that is unique by construction: a keyboard shortcut, a
-  type-to-filter box, or an accessibility name — before pixel coordinates.
-
-**Be fast by waiting on state, not on the clock.** Do not sleep "just in case":
-- `wait_for_text` / `wait_for_image` / `wait_for_window` return the moment the
-  condition is true; `wait_until_stable` returns once a menu or panel stops
-  animating.
-- Repeated reads within a second reuse the last capture and OCR pass
-  (`cached: true`) and any input action invalidates that cache.
-- Waits only re-run OCR when the pixels changed (`ocr_runs` in the reply), so a
-  short interval is cheap.
-- After sending something, wait for distinctive *response* text (a card title, a
-  name), not for the text you just typed: OCR sees your own input too.
+- **If a human is present, ask instead of guessing.** A refusal with
+  `kind: "needs_choice"` already carries `question` and `options`: re-call the
+  same tool with `on_ambiguous="ask"`, or call `ask_user` with them. Clients
+  that support elicitation show the options natively; otherwise ask the user in
+  your own chat UI and retry with `index=<n>`. Use `require_unique=false` only
+  when any match is genuinely acceptable.
+- In an autonomous run with nobody to ask, report the candidates and stop.
+- Prefer targets that are unique by construction: a keyboard shortcut, a
+  type-to-filter box, or an accessibility name.
 
 Prefer, in this order:
 1. `window_focus` + `key_press` (keyboard shortcuts are the most reliable).
@@ -104,8 +118,37 @@ def _fail(exc: Exception) -> dict:
     return {"ok": False, "kind": "error", "error": f"{type(exc).__name__}: {exc}"}
 
 
+async def _ask_and_retry(
+    mcp_ctx: Context | None,
+    result: dict,
+    on_ambiguous: str,
+    retry,
+) -> dict:
+    """When a caller asked to be asked, turn ``needs_choice`` into a real click.
+
+    ``retry(index)`` re-runs the original action with the chosen candidate.
+    If the client cannot show a question, the payload is returned unchanged
+    (plus the reason) so the agent can ask in its own UI.
+    """
+    if on_ambiguous != "ask" or result.get("kind") != "needs_choice":
+        return result
+
+    answer = await ask_choice(
+        mcp_ctx, result.get("question", "Which one?"), result.get("options") or []
+    )
+    index = answer.get("index")
+    if answer.get("ok") and isinstance(index, int):
+        retried = dict(retry(index))
+        retried["answered"] = {"choice": answer.get("choice"), "index": index}
+        return retried
+
+    payload = dict(result)
+    payload["asked"] = answer
+    return payload
+
+
 def create_server(
-    ctx: Context,
+    ctx: GazeContext,
     *,
     host: str = "127.0.0.1",
     port: int = 8000,
@@ -157,6 +200,7 @@ def create_server(
         mark: str | None = None,
         mark_window: str | None = None,
         save: str | None = None,
+        include_image: bool = True,
     ) -> list:
         """Capture the screen and return it as an image.
 
@@ -169,8 +213,13 @@ def create_server(
               "auto" tries the UI tree then OCR. Omit for a plain screenshot.
         mark_window: window to read when mark="ui" (default: focused window).
         save: write the returned image to this path (handy for humans).
+        include_image: set false to return only metadata. With save=... this
+                   writes proof for a human without spending image tokens; the
+                   image is never sent to the model.
 
         Returns the image plus a JSON block with left/top/width/height/scale.
+        Prefer `find_text`/`ui_find`/`ocr` when you only need a label: an image
+        costs roughly width*height/750 tokens on every later message.
         """
         try:
             capture = ops.screenshot(
@@ -185,6 +234,17 @@ def create_server(
             )
         except Exception as exc:
             return [TextContent(type="text", text=json.dumps(_fail(exc)))]
+        meta = {"ok": True, **capture.meta()}
+        if not include_image:
+            meta["image_omitted"] = True
+            if not save:
+                meta["hint"] = (
+                    "No image was returned and no save= path was given, so the "
+                    "capture was discarded. Pass save=... to keep it for a human."
+                )
+            return [
+                TextContent(type="text", text=json.dumps(meta, ensure_ascii=False))
+            ]
         return [
             ImageContent(
                 type="image",
@@ -226,6 +286,29 @@ def create_server(
         """Return the most recent entries of the local audit log."""
         try:
             return {"ok": True, **ops.audit_tail(ctx, limit=limit)}
+        except Exception as exc:
+            return _fail(exc)
+
+    @mcp.tool()
+    async def ask_user(
+        question: str,
+        options: list[str] | None = None,
+        allow_free_text: bool = True,
+        mcp_ctx: Context | None = None,
+    ) -> dict:
+        """Ask the human a question and wait for the answer.
+
+        options: up to 9 choices; clients with elicitation show them as a list.
+        Use it when a locator returned `kind: "needs_choice"`: pass its
+        `question` and `options`, then retry the action with `index=<n>`.
+        Returns {"ok": true, "choice": ..., "index": 0-based or null}. If the
+        client cannot show a question, returns kind="unsupported" with the same
+        options so you can ask in your own chat UI.
+        """
+        try:
+            return await ask_choice(
+                mcp_ctx, question, options, allow_free_text=allow_free_text
+            )
         except Exception as exc:
             return _fail(exc)
 
@@ -548,7 +631,7 @@ def create_server(
             return _fail(exc)
 
     @mcp.tool()
-    def ui_click(
+    async def ui_click(
         query: str | None = None,
         role: str | None = None,
         window: str | None = None,
@@ -559,6 +642,10 @@ def create_server(
         min_score: float = 0.6,
         index: int | None = None,
         require_unique: bool = True,
+        on_ambiguous: str = "refuse",
+        expect_text: str | None = None,
+        timeout_s: float = 10.0,
+        mcp_ctx: Context | None = None,
     ) -> dict:
         """Click a UI element by name (preferred) or at raw coordinates.
 
@@ -566,51 +653,71 @@ def create_server(
         the window is partially covered. `require_unique` (default on) refuses
         to click when several controls share the name and returns the
         candidates; pass `index=N` to choose one deliberately.
+        `on_ambiguous="ask"` asks the human which one; `expect_text` verifies.
         """
+        def run(chosen: int | None = None, ask: str = "refuse") -> dict:
+            return ops_ui.ui_click(
+                ctx,
+                query=query,
+                role=role,
+                window=window,
+                x=x,
+                y=y,
+                button=button,
+                clicks=clicks,
+                min_score=min_score,
+                index=chosen,
+                require_unique=require_unique,
+                on_ambiguous=ask,
+                expect_text=expect_text,
+                timeout_s=timeout_s,
+            )
+
         try:
-            return {
-                "ok": True,
-                **ops_ui.ui_click(
-                    ctx,
-                    query=query,
-                    role=role,
-                    window=window,
-                    x=x,
-                    y=y,
-                    button=button,
-                    clicks=clicks,
-                    min_score=min_score,
-                    index=index,
-                    require_unique=require_unique,
-                ),
-            }
+            result = run(chosen=index, ask=on_ambiguous)
+            result = await _ask_and_retry(
+                mcp_ctx, result, on_ambiguous, lambda chosen: run(chosen=chosen)
+            )
+            return {"ok": True, **result}
         except Exception as exc:
             return _fail(exc)
 
     @mcp.tool()
-    def ui_set_value(
+    async def ui_set_value(
         query: str,
         text: str,
         role: str | None = None,
         window: str | None = None,
+        min_score: float = 0.6,
+        index: int | None = None,
         require_unique: bool = True,
+        on_ambiguous: str = "refuse",
+        mcp_ctx: Context | None = None,
     ) -> dict:
         """Type into a text field found by its accessibility name or label.
 
         Refuses when several fields match, rather than filling the wrong one.
+        `on_ambiguous="ask"` asks the human which field to fill.
         """
+        def run(chosen: int | None = None, ask: str = "refuse") -> dict:
+            return ops_ui.ui_set_value(
+                ctx,
+                query,
+                text,
+                role=role,
+                window=window,
+                min_score=min_score,
+                index=chosen,
+                require_unique=require_unique,
+                on_ambiguous=ask,
+            )
+
         try:
-            return {
-                "ok": True,
-                **ops_ui.ui_set_value(
-                    ctx,
-                    query,
-                    text,
-                    role=role,
-                    window=window,
-                    require_unique=require_unique,
-                ),
-            }
+            result = run(chosen=index, ask=on_ambiguous)
+            result = await _ask_and_retry(
+                mcp_ctx, result, on_ambiguous, lambda chosen: run(chosen=chosen)
+            )
+            return {"ok": True, **result}
         except Exception as exc:
             return _fail(exc)
 
@@ -623,6 +730,8 @@ def create_server(
         scale: float = 1.0,
         enhance: bool = False,
         engine: str | None = None,
+        compact: bool = False,
+        max_blocks: int = 0,
     ) -> dict:
         """Read all text on screen (or a region) with OCR.
 
@@ -630,19 +739,35 @@ def create_server(
         the engine that was used. Works in any installed language: Windows OCR
         is preferred, RapidOCR is the fallback.
         `scale=2` helps with small text; `enhance=true` boosts contrast.
+        `compact=true` returns `lines` as "text@x,y" instead of full blocks
+        (2-4x fewer tokens); `max_blocks` caps how many are returned.
         """
         try:
+            result = ops_vision.ocr(
+                ctx,
+                monitor=monitor,
+                region=region,
+                min_score=min_score,
+                scale=scale,
+                enhance=enhance,
+                engine=engine,
+            )
+            if not compact:
+                return {"ok": True, **result}
+            blocks = result.get("blocks") or []
+            if max_blocks and max_blocks > 0:
+                blocks = blocks[:max_blocks]
+            lines = [
+                f'{block["text"]}@{block["center"][0]},{block["center"][1]}'
+                for block in blocks
+            ]
             return {
                 "ok": True,
-                **ops_vision.ocr(
-                    ctx,
-                    monitor=monitor,
-                    region=region,
-                    min_score=min_score,
-                    scale=scale,
-                    enhance=enhance,
-                    engine=engine,
-                ),
+                "count": result.get("count"),
+                "returned": len(lines),
+                "engine": result.get("engine"),
+                "cached": result.get("cached"),
+                "lines": lines,
             }
         except Exception as exc:
             return _fail(exc)
@@ -754,7 +879,7 @@ def create_server(
             return _fail(exc)
 
     @mcp.tool()
-    def click_text(
+    async def click_text(
         text: str,
         monitor: int = 0,
         region: str | None = None,
@@ -767,6 +892,10 @@ def create_server(
         context_score: float = 0.75,
         index: int | None = None,
         require_unique: bool = True,
+        on_ambiguous: str = "refuse",
+        expect_text: str | None = None,
+        timeout_s: float = 10.0,
+        mcp_ctx: Context | None = None,
     ) -> dict:
         """Find text with OCR and click its center in one step.
 
@@ -774,31 +903,41 @@ def create_server(
         e.g. the bot or app name). `require_unique` (default on) refuses to
         click when several rows match and returns the candidates instead;
         `index` picks a specific candidate from `pick_text`.
+        `on_ambiguous="ask"` asks the human which row to use and clicks the
+        answer (falls back to returning the options if the client cannot ask).
+        `expect_text` waits for that text after the click and sets `verified`.
         """
+        def run(chosen: int | None = None, ask: str = "refuse") -> dict:
+            return ops_vision.click_text(
+                ctx,
+                text,
+                monitor=monitor,
+                region=region,
+                min_score=min_score,
+                button=button,
+                clicks=clicks,
+                scale=scale,
+                engine=engine,
+                context=context,
+                context_score=context_score,
+                index=chosen,
+                require_unique=require_unique,
+                on_ambiguous=ask,
+                expect_text=expect_text,
+                timeout_s=timeout_s,
+            )
+
         try:
-            return {
-                "ok": True,
-                **ops_vision.click_text(
-                    ctx,
-                    text,
-                    monitor=monitor,
-                    region=region,
-                    min_score=min_score,
-                    button=button,
-                    clicks=clicks,
-                    scale=scale,
-                    engine=engine,
-                    context=context,
-                    context_score=context_score,
-                    index=index,
-                    require_unique=require_unique,
-                ),
-            }
+            result = run(chosen=index, ask=on_ambiguous)
+            result = await _ask_and_retry(
+                mcp_ctx, result, on_ambiguous, lambda chosen: run(chosen=chosen)
+            )
+            return {"ok": True, **result}
         except Exception as exc:
             return _fail(exc)
 
     @mcp.tool()
-    def click_image(
+    async def click_image(
         template_path: str,
         monitor: int = 0,
         region: str | None = None,
@@ -807,29 +946,41 @@ def create_server(
         max_results: int = 5,
         index: int | None = None,
         require_unique: bool = True,
+        on_ambiguous: str = "refuse",
+        expect_text: str | None = None,
+        timeout_s: float = 10.0,
+        mcp_ctx: Context | None = None,
     ) -> dict:
         """Find a template image and click its center in one step.
 
         A repeated icon is not a reason to pick one at random: with
         `require_unique` (default on) the call returns every match instead of
         clicking. Narrow `region`, pass `index`, or set it to false if any
-        match is acceptable.
+        match is acceptable. `on_ambiguous="ask"` asks the human which match to
+        use; `expect_text` verifies the click.
         """
+        def run(chosen: int | None = None, ask: str = "refuse") -> dict:
+            return ops_vision.click_image(
+                ctx,
+                template_path,
+                monitor=monitor,
+                region=region,
+                threshold=threshold,
+                button=button,
+                max_results=max_results,
+                index=chosen,
+                require_unique=require_unique,
+                on_ambiguous=ask,
+                expect_text=expect_text,
+                timeout_s=timeout_s,
+            )
+
         try:
-            return {
-                "ok": True,
-                **ops_vision.click_image(
-                    ctx,
-                    template_path,
-                    monitor=monitor,
-                    region=region,
-                    threshold=threshold,
-                    button=button,
-                    max_results=max_results,
-                    index=index,
-                    require_unique=require_unique,
-                ),
-            }
+            result = run(chosen=index, ask=on_ambiguous)
+            result = await _ask_and_retry(
+                mcp_ctx, result, on_ambiguous, lambda chosen: run(chosen=chosen)
+            )
+            return {"ok": True, **result}
         except Exception as exc:
             return _fail(exc)
 

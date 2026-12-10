@@ -7,6 +7,7 @@ import time
 from ..platforms.accessibility import Element
 from ..security import Risk
 from . import ops, vision_cache
+from .choices import needs_choice
 from .context import Context
 
 
@@ -57,6 +58,27 @@ def _refuse(items: list[tuple[Element, dict]], what: str) -> dict:
         "candidates": [entry for _element, entry in items],
         "hint": f"Several elements match {what}. Narrow with window= or role=, "
         "pass index=N, or set require_unique=False if any match is acceptable.",
+    }
+
+
+def _ask(items: list[tuple[Element, dict]], what: str, verb: str = "click") -> dict:
+    return needs_choice(
+        f"Several elements match {what}. Which one should I {verb}?",
+        "ui",
+        [entry for _element, entry in items],
+    )
+
+
+def _verify_text(ctx: Context, expect_text: str, timeout_s: float) -> dict:
+    from .ops_wait import wait_for_text as _wait_for_text
+
+    observed = _wait_for_text(ctx, expect_text, timeout_s=timeout_s)
+    return {
+        "expect_text": expect_text,
+        "satisfied": bool(observed.get("satisfied")),
+        "elapsed_s": observed.get("elapsed_s"),
+        "attempts": observed.get("attempts"),
+        "ocr_runs": observed.get("ocr_runs"),
     }
 
 
@@ -133,12 +155,19 @@ def ui_click(
     min_score: float = 0.6,
     index: int | None = None,
     require_unique: bool = True,
+    on_ambiguous: str = "refuse",
+    expect_text: str | None = None,
+    timeout_s: float = 10.0,
 ) -> dict:
     """Click an element by name, refusing when the name is not unique.
 
     ``require_unique`` (default on) returns the candidates instead of clicking
     an arbitrary one. ``index`` chooses a specific candidate from ``ui_find``.
+    ``on_ambiguous="ask"`` returns a question with one option per candidate.
+    ``expect_text`` verifies the result in the same call.
     """
+    if on_ambiguous not in {"refuse", "ask"}:
+        raise ValueError("on_ambiguous must be 'refuse' or 'ask'")
     ctx.security.require(
         tool="ui_click",
         scope="input",
@@ -167,30 +196,41 @@ def ui_click(
                 }
             element = items[index][0]
         elif require_unique and _ambiguous(items):
+            if on_ambiguous == "ask":
+                return {"clicked": False, **_ask(items, f"'{query}'")}
             return _refuse(items, f"'{query}'")
         else:
             element = items[0][0]
 
         if button == "left" and clicks == 1 and ctx.accessibility.invoke(element):
             vision_cache.invalidate()
-            return {
+            reply = {
                 "clicked": True,
                 "method": "uia-invoke",
                 "ambiguous": _ambiguous(items),
                 "candidates": [entry for _element, entry in items],
                 "element": element.as_dict(),
             }
-
-        cx, cy = element.center
-        ctx.pointer.click(cx, cy, button=button, clicks=clicks)
-        vision_cache.invalidate()
-        return {
-            "clicked": True,
-            "method": "mouse",
-            "ambiguous": _ambiguous(items),
-            "candidates": [entry for _element, entry in items],
-            "element": element.as_dict(),
-        }
+        else:
+            cx, cy = element.center
+            ctx.pointer.click(cx, cy, button=button, clicks=clicks)
+            vision_cache.invalidate()
+            reply = {
+                "clicked": True,
+                "method": "mouse",
+                "ambiguous": _ambiguous(items),
+                "candidates": [entry for _element, entry in items],
+                "element": element.as_dict(),
+            }
+        if expect_text:
+            reply["verification"] = _verify_text(ctx, expect_text, timeout_s)
+            reply["verified"] = reply["verification"]["satisfied"]
+            if not reply["verified"]:
+                reply["hint"] = (
+                    f"Clicked, but '{expect_text}' did not appear within "
+                    f"{timeout_s:g}s."
+                )
+        return reply
 
     if x is None or y is None:
         raise ValueError("provide either 'query' or both 'x' and 'y'")
@@ -207,7 +247,11 @@ def ui_set_value(
     window: str | None = None,
     min_score: float = 0.6,
     require_unique: bool = True,
+    index: int | None = None,
+    on_ambiguous: str = "refuse",
 ) -> dict:
+    if on_ambiguous not in {"refuse", "ask"}:
+        raise ValueError("on_ambiguous must be 'refuse' or 'ask'")
     ctx.security.require(
         tool="ui_set_value",
         scope="input",
@@ -222,17 +266,29 @@ def ui_set_value(
     )
     if not items:
         return {"updated": False, "reason": f"no edit field matching '{query}'"}
-    if require_unique and _ambiguous(items):
+    if index is not None:
+        if not 0 <= index < len(items):
+            return {
+                "updated": False,
+                "found": True,
+                "ambiguous": _ambiguous(items),
+                "reason": f"index {index} is out of range ({len(items)} candidates)",
+                "candidates": [entry for _element, entry in items],
+            }
+        element = items[index][0]
+    elif require_unique and _ambiguous(items):
+        if on_ambiguous == "ask":
+            return {"updated": False, **_ask(items, f"'{query}'", verb="fill")}
         return {
             "updated": False,
             "found": True,
             "ambiguous": True,
             "candidates": [entry for _element, entry in items],
-            "hint": "Several fields match. Narrow with window= or role=, or pass "
-            "require_unique=False to fill the best match.",
+            "hint": "Several fields match. Narrow with window= or role=, pass index=N, "
+            "or set require_unique=False to fill the best match.",
         }
-
-    element = items[0][0]
+    else:
+        element = items[0][0]
     if ctx.accessibility.set_value(element, text):
         vision_cache.invalidate()
         return {"updated": True, "method": "uia-value", "element": element.as_dict()}

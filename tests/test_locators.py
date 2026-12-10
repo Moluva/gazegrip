@@ -252,3 +252,82 @@ def test_ui_click_ignores_a_disabled_duplicate() -> None:
     assert result["clicked"] is True
     assert result["ambiguous"] is False
     assert [element.index for element in accessibility.invoked] == [2]
+
+
+def test_click_text_ask_returns_a_question_instead_of_clicking(monkeypatch) -> None:
+    _patch_ocr(monkeypatch, _menu())
+    ctx = FakeContext(blocks=_menu())
+
+    result = click_text(ctx, "/rank", on_ambiguous="ask")
+
+    assert result["kind"] == "needs_choice"
+    assert result["clicked"] is False
+    assert len(result["options"]) == 2
+    assert result["options"][0].startswith("/rank")
+    assert "Which one" in result["question"]
+    assert ctx.pointer.clicks == []
+
+
+def test_click_image_ask_returns_one_option_per_match(tmp_path) -> None:
+    template = tmp_path / "icon.png"
+    template.write_bytes(encode_image(_icon_patch())[0])
+    ctx = FakeContext(image=_repeated_icon())
+
+    result = click_image(ctx, str(template), on_ambiguous="ask")
+
+    assert result["kind"] == "needs_choice"
+    assert result["clicked"] is False
+    assert len(result["options"]) == 2
+    assert ctx.pointer.clicks == []
+
+
+def test_ui_click_ask_names_the_role_and_position() -> None:
+    accessibility = FakeAccessibility(
+        [
+            (1.0, _element(1, "Save", "Button", 10)),
+            (0.9, _element(2, "Save", "MenuItem", 200)),
+        ]
+    )
+
+    result = ui_click(FakeContext(accessibility=accessibility), query="Save", on_ambiguous="ask")
+
+    assert result["kind"] == "needs_choice"
+    assert result["clicked"] is False
+    assert result["options"][0].startswith("Button: Save")
+    assert result["options"][1].startswith("MenuItem: Save")
+    assert accessibility.invoked == []
+
+
+def test_click_text_expect_text_reports_verified(monkeypatch) -> None:
+    _patch_ocr(monkeypatch, _menu())
+    ctx = FakeContext(blocks=_menu())
+    seen = {}
+
+    def fake_wait(ctx_, text, **kwargs):
+        seen["text"] = text
+        return {"satisfied": True, "elapsed_s": 0.2, "attempts": 2, "ocr_runs": 1}
+
+    monkeypatch.setattr("gazegrip.core.ops_wait.wait_for_text", fake_wait)
+
+    result = click_text(ctx, "/rank", context="Tatsu", expect_text="Rank Card")
+
+    assert result["clicked"] is True
+    assert result["verified"] is True
+    assert result["verification"]["expect_text"] == "Rank Card"
+    assert seen["text"] == "Rank Card"
+
+
+def test_click_text_expect_text_failure_is_not_reported_as_success(monkeypatch) -> None:
+    _patch_ocr(monkeypatch, _menu())
+    ctx = FakeContext(blocks=_menu())
+
+    monkeypatch.setattr(
+        "gazegrip.core.ops_wait.wait_for_text",
+        lambda *_args, **_kwargs: {"satisfied": False, "elapsed_s": 10.0},
+    )
+
+    result = click_text(ctx, "/rank", context="Tatsu", expect_text="Rank Card")
+
+    assert result["clicked"] is True
+    assert result["verified"] is False
+    assert "did not appear" in result["hint"]

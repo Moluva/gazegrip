@@ -96,6 +96,10 @@ Komut her yerde aynı: `uvx gazegrip serve` (stdio).
 - **Belirsizliği çözmek:** metin, görsel ve erişilebilirlik aramaları tüm
   adayları döndürür; aynı etikette iki hedef varsa tıklama araçları tahmin
   etmek yerine reddeder (`require_unique`, `context`, `index`)
+- **Sormak:** reddin içinde hazır soru ve seçenekler gelir; `on_ambiguous="ask"`
+  veya `ask_user` ile insana sorup cevabı tıklar
+- **Harcamayı azaltmak:** önce yazı, kompakt OCR, `expect_text` ile aynı çağrıda
+  doğrulama ve `include_image=false` ile tokensız kanıt
 - **Doğrulamak:** `screenshot(mark="ocr", save="kanit.png")` kutuları numaralı
   çizer; `gazegrip run senaryo.json` PASS/FAIL raporu verir
 - **İzlemek:** `gazegrip watch` tarayıcıda canlı MJPEG akışı
@@ -123,6 +127,19 @@ click_image("icons/kapat.png", index=2)
 şeye dokunmadan adayları döndürür. `index=N` bilinçli seçim, `context` ise
 metin aramasında aynı satırdaki ayırt edici kelimedir.
 
+Bir insan varsa karar vermek yerine sorun. Red, `kind="needs_choice"` ile hazır
+bir soru ve her aday için bir seçenek döndürür:
+
+```python
+click_text("/rank")                     # reddeder, seçenekler: iki satır
+click_text("/rank", on_ambiguous="ask") # sorar, cevabı tıklar
+ask_user("Hangi hesap?", ["iş", "kişisel"])
+```
+
+`on_ambiguous="ask"` ve `ask_user`, istemci destekliyorsa MCP elicitation
+kullanır; desteklemiyorsa seçenekleri döndürür, ajan kendi sohbetinde sorup
+`index=N` ile tekrar dener. Soracak kimse yoksa reddetmek doğru sonuçtur.
+
 ## Hız: beklemek değil, durumu izlemek
 
 Bir kare ve bir OCR sonucu `GAZEGRIP_CACHE_MS` (varsayılan 1000 ms) boyunca
@@ -131,6 +148,24 @@ yeniden kullanılır; her girdi eylemi (tıklama, tuş, yazma, kaydırma, odak)
 zinciri aynı ekranda tek OCR yapar ve `cached: true` döner. `wait_for_*`
 her zaman taze kare alır ama pikseller değişmedikçe OCR'ı atlar; kısa aralık
 (0.2 sn) bu yüzden ucuzdur. `GAZEGRIP_CACHE_MS=0` ile tamamen kapatılabilir.
+
+### Görüntü değil, algı harcayın
+
+Bir ekran görüntüsü, sonraki her mesajda yeniden ödenen bir görüntüdür; yazı
+neredeyse bedavadır. 1080p'de ölçüm: 1400 px görüntü ≈ 1.470 token, 800 px
+≈ 480, kart boyu kırpım ≈ 230, aynı bölgenin OCR metni ≈ 200.
+
+- Önce yazıyı okuyun: `find_text`, `pick_text`, `ocr(region=...)`, `ui_find`.
+- Görüntüyü düzen, görünüm veya kanıt için alın; her eylemin öncesi/sonrası
+  değil. `region=` ile kırpın, `max_width=800..1024` verin.
+- `screenshot(save="kanit.png", include_image=false)` insana kanıt yazar,
+  görüntüyü modele göndermez.
+- `ocr(compact=true)` tam bloklar yerine `metin@x,y` satırları döndürür.
+- `click_text(..., expect_text="Rank Card")` bulur, tıklar ve aynı çağrıda
+  doğrular: daha az tur, kanıt olarak `verified`.
+- `ask_user` / `on_ambiguous="ask"` beraberliği tahmine değil tek soruya çevirir.
+
+Tam kontrol listesi: [`docs/SPEED.md`](docs/SPEED.md).
 
 ## Bekleme (sabit süre değil)
 

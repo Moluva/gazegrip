@@ -1,4 +1,4 @@
-﻿"""Vision operations: OCR, text search, template matching.
+"""Vision operations: OCR, text search, template matching.
 
 Public functions gate themselves through ``ctx.security`` exactly once. The
 ``*_raw`` helpers skip that gate so polling loops (``wait_for_text`` and
@@ -15,6 +15,7 @@ from ..platforms.base import Capture
 from ..security import Risk
 from ..vision import decode_image, match_template, recognize
 from . import ops, vision_cache
+from .choices import needs_choice
 from .context import Context
 
 _TR_MAP = str.maketrans(
@@ -537,6 +538,9 @@ def click_text(
     context_score: float = 0.75,
     index: int | None = None,
     require_unique: bool = True,
+    on_ambiguous: str = "refuse",
+    expect_text: str | None = None,
+    timeout_s: float = 10.0,
 ) -> dict:
     """Click the best match, or refuse when several rows look equally valid.
 
@@ -544,7 +548,13 @@ def click_text(
     bot name next to a slash command). ``require_unique`` (default on) returns
     the candidates instead of guessing when more than one row matches; pass
     ``False`` only when any match is genuinely acceptable.
+
+    ``on_ambiguous="ask"`` returns a ``needs_choice`` payload with a question
+    and one option per row, so a caller with a human in the loop can ask.
+    ``expect_text`` verifies the result of the click in the same call.
     """
+    if on_ambiguous not in {"refuse", "ask"}:
+        raise ValueError("on_ambiguous must be 'refuse' or 'ask'")
     result = find_text(
         ctx,
         text,
@@ -576,6 +586,15 @@ def click_text(
             }
         chosen = rows[index]
     elif require_unique and result.get("ambiguous"):
+        if on_ambiguous == "ask":
+            return {
+                "clicked": False,
+                **needs_choice(
+                    f"Several rows match '{text}'. Which one should I click?",
+                    "text",
+                    rows,
+                ),
+            }
         return {
             "clicked": False,
             "found": True,
@@ -589,7 +608,7 @@ def click_text(
 
     x, y = chosen["center"]
     ops.mouse_click(ctx, x, y, button=button, clicks=clicks)
-    return {
+    reply = {
         "clicked": True,
         "found": True,
         "at": [x, y],
@@ -597,6 +616,42 @@ def click_text(
         "candidates": rows,
         "row_text": chosen["text"],
         "bounds": chosen["bounds"],
+    }
+    if expect_text:
+        reply["verification"] = _verify(ctx, expect_text, monitor, timeout_s)
+        reply["verified"] = reply["verification"]["satisfied"]
+        if not reply["verified"]:
+            reply["hint"] = (
+                f"Clicked, but '{expect_text}' did not appear within {timeout_s:g}s."
+            )
+    return reply
+
+
+def _verify(
+    ctx: Context,
+    expect_text: str,
+    monitor: int,
+    timeout_s: float,
+) -> dict:
+    """Wait for the clicked result, so one call proves the action worked.
+
+    The result usually appears outside the region that was searched for the
+    target, so verification looks at the whole monitor.
+    """
+    from .ops_wait import wait_for_text as _wait_for_text
+
+    observed = _wait_for_text(
+        ctx,
+        expect_text,
+        monitor=monitor,
+        timeout_s=timeout_s,
+    )
+    return {
+        "expect_text": expect_text,
+        "satisfied": bool(observed.get("satisfied")),
+        "elapsed_s": observed.get("elapsed_s"),
+        "attempts": observed.get("attempts"),
+        "ocr_runs": observed.get("ocr_runs"),
     }
 
 
@@ -610,12 +665,18 @@ def click_image(
     max_results: int = 5,
     index: int | None = None,
     require_unique: bool = True,
+    on_ambiguous: str = "refuse",
+    expect_text: str | None = None,
+    timeout_s: float = 10.0,
 ) -> dict:
     """Click a template match, refusing when the template appears twice.
 
     The same rule as ``click_text``: a repeated icon is not a reason to pick
     one at random. ``index`` chooses a candidate returned by ``find_image``.
+    ``on_ambiguous="ask"`` returns a question with one option per match.
     """
+    if on_ambiguous not in {"refuse", "ask"}:
+        raise ValueError("on_ambiguous must be 'refuse' or 'ask'")
     result = find_image(
         ctx,
         template_path,
@@ -643,6 +704,15 @@ def click_image(
             }
         chosen = matches[index]
     elif require_unique and result.get("ambiguous"):
+        if on_ambiguous == "ask":
+            return {
+                "clicked": False,
+                **needs_choice(
+                    f"The image matches {len(matches)} places. Which one should I click?",
+                    "image",
+                    matches,
+                ),
+            }
         return {
             "clicked": False,
             "found": True,
@@ -656,7 +726,7 @@ def click_image(
 
     x, y = chosen["center"]
     ops.mouse_click(ctx, x, y, button=button)
-    return {
+    reply = {
         "clicked": True,
         "found": True,
         "at": [x, y],
@@ -665,3 +735,11 @@ def click_image(
         "bounds": chosen["bounds"],
         "score": chosen["score"],
     }
+    if expect_text:
+        reply["verification"] = _verify(ctx, expect_text, monitor, timeout_s)
+        reply["verified"] = reply["verification"]["satisfied"]
+        if not reply["verified"]:
+            reply["hint"] = (
+                f"Clicked, but '{expect_text}' did not appear within {timeout_s:g}s."
+            )
+    return reply

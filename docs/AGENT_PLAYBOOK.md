@@ -102,6 +102,22 @@ ui_click("Save", index=0)        # or pick deliberately
 `ui_click` and `ui_set_value` also default to `require_unique=true`. A disabled
 duplicate does not block the enabled control.
 
+### Ask when a human is present
+
+A refusal already contains everything needed to ask: `question` and one option
+per candidate.
+
+```text
+click_text("Save")                      # kind=needs_choice, nothing clicked
+click_text("Save", on_ambiguous="ask")  # shows options, clicks the answer
+ask_user("Which account?", ["work", "personal"])
+```
+
+Clients that implement MCP elicitation show the options natively. Otherwise the
+call returns `kind="unsupported"` with the same options — ask in the chat, then
+retry with `index=N`. In an unattended run, stop at the refusal: it is the
+correct answer when nobody can choose.
+
 ### Plain text
 
 ```text
@@ -134,6 +150,14 @@ afterwards, because position is the weakest signal.
 - If a tool says `cached: true` and you need a guaranteed fresh read, perform a
   harmless input (or wait for a change) and read again, or set
   `GAZEGRIP_CACHE_MS=0`.
+- Verify inside the action: `click_text(..., expect_text="Rank Card")` returns
+  `verified`, so the follow-up screenshot is unnecessary.
+- Ask for proof without paying for it: `screenshot(save=..., include_image=false)`
+  writes the file and sends no image.
+- `ocr(compact=true)` returns `text@x,y` lines when you only need labels.
+
+The measured numbers and a full checklist are in
+[`docs/SPEED.md`](SPEED.md).
 
 ## Common mistakes
 

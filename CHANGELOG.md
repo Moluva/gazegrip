@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.5.0 - 2026-12-10
+
+### Added
+
+- `ask_user(question, options)`: asks the human through MCP elicitation and
+  returns the chosen option (and its index). Clients without elicitation get
+  `kind="unsupported"` plus the same options, so the agent can ask in its own
+  chat UI.
+- `on_ambiguous="ask"` on `click_text`, `click_image`, `ui_click` and
+  `ui_set_value`: a tie becomes a question with one option per candidate, and
+  the chosen one is clicked (or filled) in the same call.
+- `expect_text` + `timeout_s` on `click_text`, `click_image` and `ui_click`:
+  the call waits for the result and reports `verified`, so no follow-up
+  screenshot is needed.
+- `screenshot(include_image=false)`: write proof to disk for a human without
+  sending the image to the model (zero image tokens).
+- `ocr(compact=true, max_blocks=N)`: returns `text@x,y` lines instead of full
+  blocks, for cheaper reads.
+- Agent instructions now carry a perception budget: read text before pixels,
+  crop and cap screenshots, verify inside the action, never sleep.
+- `docs/SPEED.md`: measured costs, the token arithmetic and a checklist.
+
+### Changed
+
+- A refused ambiguous action returns `kind="needs_choice"` with a ready
+  `question` and `options`, so asking needs no extra search.
+- `ui_set_value` accepts `index` to act on a chosen candidate.
+
 ## 0.4.0 - 2026-12-10
 
 ### Added

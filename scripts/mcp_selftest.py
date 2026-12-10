@@ -61,6 +61,23 @@ async def main() -> int:
                 result = await session.call_tool(name, arguments)
                 print(f"[ok] {name:16s} -> {_summarize(result)}")
 
+            shot = await session.call_tool(
+                "screenshot", {"max_width": 800, "include_image": False}
+            )
+            assert not any(item.type == "image" for item in shot.content)
+            print("[ok] screenshot(include_image=false) -> text only, no image tokens")
+
+            text = await session.call_tool("ocr", {"compact": True, "max_blocks": 5})
+            payload = json.loads(text.content[0].text)
+            assert "lines" in payload and "blocks" not in payload
+            print(f"[ok] ocr(compact=true) -> {payload['returned']} lines")
+
+            asked = await session.call_tool(
+                "ask_user", {"question": "Which one?", "options": ["a", "b"]}
+            )
+            payload = json.loads(asked.content[0].text)
+            print(f"[ok] ask_user           -> kind={payload.get('kind')}")
+
     print("[ok] MCP round-trip finished")
     return 0
 

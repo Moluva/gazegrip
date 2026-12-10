@@ -73,6 +73,8 @@ On top of that it is built for reliable automation, not demos:
 
 - **Deterministic waits** — `wait_for_text` / `wait_for_change` / `wait_for_window` / `wait_for_image` / `wait_until_stable` instead of `sleep(4)`.
 - **No blind clicks** — text, image and accessibility locators report every candidate and refuse when the target is ambiguous.
+- **Ask, don't guess** — an ambiguous click returns a question with one option per candidate; `on_ambiguous="ask"` asks and clicks the answer.
+- **Token-aware** — text-first locators, compact OCR, `expect_text` verification in one call, and `include_image=false` proof that costs no image tokens.
 - **Short-lived reuse** — one capture/OCR pass serves a locate → click → verify step; input invalidates it.
 - **One standard interface** — MCP over stdio or HTTP. Claude Desktop, Cline, Roo, OpenCode, Cursor, your own agent.
 - **Approval-gated** — reading is free; shell and destructive actions ask you first and are written to an audit log.
@@ -103,7 +105,7 @@ active OCR engine:
 
 ```json
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "platform": "win32",
   "checks": {
     "screen": { "ok": true, "value": [{ "index": 1, "width": 1920, "height": 1080 }] },
@@ -218,7 +220,7 @@ The agent instructions in the MCP handshake teach this order:
 
 ## Tools
 
-32 tools, all available over MCP. Scopes: `read`, `input`, `system`.
+33 tools, all available over MCP. Scopes: `read`, `input`, `system`.
 
 ### Perception (read)
 
@@ -226,14 +228,14 @@ The agent instructions in the MCP handshake teach this order:
 | --- | --- |
 | `capabilities` | Enabled scopes, approval mode, OCR engine, platform |
 | `screen_info` | Displays, pixel bounds, cursor position |
-| `screenshot` | Capture a monitor or region; `mark="ocr"\|"ui"`, `save=path` |
+| `screenshot` | Capture a monitor or region; `mark="ocr"\|"ui"`, `save=path`, `include_image=false` |
 | `window_list` | Visible windows: title, process, bounds, focus |
 | `cursor_position` | Cursor coordinates |
 | `clipboard_read` | Clipboard text |
 | `audit_tail` | Recent audit entries |
 | `ui_tree` | Accessibility tree with names, roles, coordinates |
 | `ui_find` | Elements by fuzzy name; each candidate with role and bounds |
-| `ocr` | All text on screen with scores and centers |
+| `ocr` | All text on screen with scores and centers; `compact=true` for "text@x,y" lines |
 | `find_text` | Locate text, returns match scores, row text and centers |
 | `pick_text` | List the rows that match a label and flag them as ambiguous |
 | `find_image` | Locate a template crop; returns every match |
@@ -242,6 +244,12 @@ The agent instructions in the MCP handshake teach this order:
 | `wait_for_window` | Block until a window exists/is visible/is focused |
 | `wait_for_image` | Block until a template appears |
 | `wait_until_stable` | Block until the screen (or region) stops animating |
+
+### Human in the loop
+
+| Tool | What it does |
+| --- | --- |
+| `ask_user` | Ask a question with up to 9 options; elicitation when the client supports it, otherwise returns the options to ask in chat |
 
 ### Input (input)
 
@@ -255,10 +263,10 @@ The agent instructions in the MCP handshake teach this order:
 | `key_press` | `enter`, `ctrl+s`, `alt+tab`, … |
 | `window_focus` | Bring a window to the foreground |
 | `clipboard_write` | Replace clipboard text |
-| `ui_click` | Click by element name (UIA invoke when possible); refuses duplicates |
-| `ui_set_value` | Fill a field by its accessible name; refuses duplicates |
-| `click_text` | OCR find + click; `context=`, `index=`, `require_unique=` |
-| `click_image` | Template find + click; `index=`, `require_unique=` |
+| `ui_click` | Click by element name (UIA invoke when possible); refuses duplicates; `on_ambiguous="ask"`, `expect_text=` |
+| `ui_set_value` | Fill a field by its accessible name; refuses duplicates; `on_ambiguous="ask"` |
+| `click_text` | OCR find + click; `context=`, `index=`, `require_unique=`, `on_ambiguous="ask"`, `expect_text=` |
+| `click_image` | Template find + click; `index=`, `require_unique=`, `on_ambiguous="ask"`, `expect_text=` |
 
 ### System
 
@@ -328,6 +336,19 @@ ui_click("Save", index=0)             # accessibility name + deliberate index
 - Prefer targets that are unique by construction: a keyboard shortcut, a
   type-to-filter box, or an accessibility name.
 
+When a human is present, ask instead of deciding for them. A refusal carries
+`kind="needs_choice"` with a ready question and one option per candidate:
+
+```python
+click_text("/rank")                     # refuses, options: both rows
+click_text("/rank", on_ambiguous="ask") # asks, then clicks the answer
+ask_user("Which account?", ["work", "personal"])
+```
+
+`on_ambiguous="ask"` and `ask_user` use MCP elicitation when the client supports
+it; otherwise they return the options so the agent can ask in its own chat UI
+and retry with `index=N`. With nobody to ask, the refusal *is* the right result.
+
 The full recipe, including keyboard navigation and Electron caveats, is in
 [`docs/AGENT_PLAYBOOK.md`](docs/AGENT_PLAYBOOK.md). A runnable scenario lives in
 [`examples/discord_tatsu_rank.json`](examples/discord_tatsu_rank.json).
@@ -346,6 +367,27 @@ the whole screen. gazegrip keeps one capture and one OCR pass alive for
 - A wait returns on the first satisfied poll; there is no minimum sleep.
 
 Set `GAZEGRIP_CACHE_MS=0` to disable reuse and always read a fresh frame.
+
+### Spend perception, not turns
+
+A screenshot is an image the model pays for on every later message; text is
+nearly free. Measured on a 1080p desktop: a 1400 px screenshot is about 1,470
+tokens, 800 px about 480, a card-sized crop about 230, and the same region as
+OCR text about 200.
+
+- Read text first: `find_text`, `pick_text`, `ocr(region=...)`, `ui_find`.
+- Take a screenshot for layout, appearance, or proof — not before and after
+  every action. Crop with `region=`, cap with `max_width=800..1024`.
+- `screenshot(save="proof.png", include_image=false)` writes proof for a human
+  without sending the image to the model.
+- `ocr(compact=true)` returns `text@x,y` lines instead of full blocks.
+- `click_text(..., expect_text="Rank Card")` locates, clicks and verifies in one
+  call: fewer turns, and `verified` is the evidence.
+- `ask_user` / `on_ambiguous="ask"` turn a tie into one question instead of a
+  guess.
+
+The full checklist, including the honest limits of OCR, is in
+[`docs/SPEED.md`](docs/SPEED.md).
 
 ## Annotated screenshots
 
