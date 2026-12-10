@@ -55,10 +55,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/imKryvon/gazegrip"
-Repository = "https://github.com/imKryvon/gazegrip"
-Issues = "https://github.com/imKryvon/gazegrip/issues"
-Changelog = "https://github.com/imKryvon/gazegrip/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/Moluva/gazegrip"
+Repository = "https://github.com/Moluva/gazegrip"
+Issues = "https://github.com/Moluva/gazegrip/issues"
+Changelog = "https://github.com/Moluva/gazegrip/blob/main/CHANGELOG.md"
 
 [project.scripts]
 gazegrip = "gazegrip.cli:main"

@@ -12,7 +12,7 @@ platforms/, vision/           OS backends and pixel work
 ## Setup
 
 ```bash
-git clone https://github.com/imKryvon/gazegrip
+git clone https://github.com/Moluva/gazegrip
 cd gazegrip
 uv sync --all-extras
 uv run pytest -q

@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/gazegrip.svg)](https://pypi.org/project/gazegrip/)
 [![Python](https://img.shields.io/pypi/pyversions/gazegrip.svg)](https://pypi.org/project/gazegrip/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![GitHub](https://img.shields.io/badge/GitHub-imKryvon%2Fgazegrip-181717?logo=github)](https://github.com/imKryvon/gazegrip)
+[![GitHub](https://img.shields.io/badge/GitHub-Moluva%2Fgazegrip-181717?logo=github)](https://github.com/Moluva/gazegrip)
 
 gazegrip, herhangi bir yapay zekâ ajanının bilgisayarını **görmesini** ve izin
 verdiğin ölçüde **yönetmesini** sağlayan yerel bir
@@ -43,7 +43,7 @@ gazegrip doctor           # ekran, imleç, pencere, pano ve OCR kontrolü
 > **İlk PyPI sürümünden önce** doğrudan repodan çalıştırabilirsin:
 >
 > ```bash
-> uvx --from git+https://github.com/imKryvon/gazegrip gazegrip serve
+> uvx --from git+https://github.com/Moluva/gazegrip gazegrip serve
 > ```
 
 ## Bir istemciye bağlama
