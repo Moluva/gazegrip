@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Python 3.10 installs pin `onnxruntime<1.24`, the last line that still ships
+  cp310 wheels (CI caught this on all three platforms).
+- Windows installs skip `winsdk` on Python 3.13, where no wheel exists yet;
+  OCR falls back to RapidOCR instead of failing at install time.
 - `window_focus` now gets past the Windows foreground lock by using
   `AttachThreadInput` plus a synthetic ALT tap.
 - Public `find_text`/`find_image` no longer write one audit entry per polling
