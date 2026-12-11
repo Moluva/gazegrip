@@ -11,6 +11,12 @@
 
 [English](README.md) · **Türkçe** · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
+<p align="center">
+  <a href="docs/images/gazegrip-demo.mp4"><img src="docs/images/gazegrip-demo.gif" width="900" alt="Bir yapay zeka ajaninin Discord'u acip Moluva sunucusunu secmesi, #general kanalini okumasi ve 14 OCR kutusunu isaretlemesi"></a>
+</p>
+
+*On bir saniye, tek bir metin modeli: Discord'u aç, sunucuyu bul, kanalı oku, işaretlediği her kutuyu doğrula. [Tam kalite MP4](docs/images/gazegrip-demo.mp4).*
+
 gazegrip, bir yapay zekâ ajanına ekranını, faresini, klavyesini ve pencerelerini
 kullandıran yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur. Windows,
 macOS ve Linux'ta çalışır. Bulut yok, hesap yok.

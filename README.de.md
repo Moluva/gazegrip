@@ -11,6 +11,12 @@
 
 [English](README.md) · [Türkçe](README.tr.md) · **Deutsch** · [Français](README.fr.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
+<p align="center">
+  <a href="docs/images/gazegrip-demo.mp4"><img src="docs/images/gazegrip-demo.gif" width="900" alt="Ein KI-Agent oeffnet Discord, waehlt den Moluva-Server, oeffnet #general und markiert 14 OCR-Kaesten"></a>
+</p>
+
+*Elf Sekunden, ein reines Textmodell: Discord öffnen, Server finden, Kanal lesen, jeden markierten Kasten prüfen. [MP4 in voller Qualität](docs/images/gazegrip-demo.mp4).*
+
 gazegrip ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server, der einem
 KI-Agenten Bildschirm, Maus, Tastatur und Fenster gibt. Er läuft unter Windows,
 macOS und Linux, auf deinem Rechner, ohne Cloud und ohne Konto.

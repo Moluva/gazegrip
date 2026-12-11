@@ -11,6 +11,12 @@
 
 [English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · **العربية**
 
+<p align="center">
+  <a href="docs/images/gazegrip-demo.mp4"><img src="docs/images/gazegrip-demo.gif" width="900" alt="وكيل ذكاء اصطناعي يفتح Discord ويختار خادم Moluva ويفتح ‎#general‎ ويعلّم 14 مربّع OCR"></a>
+</p>
+
+*إحدى عشرة ثانية، نموذج نصي واحد: افتح Discord، واعثر على الخادم، واقرأ القناة، وتحقّق من كل مربّع علّمه. [نسخة MP4 بجودة كاملة](docs/images/gazegrip-demo.mp4).*
+
 gazegrip خادم [MCP](https://modelcontextprotocol.io) محلي يمنح وكيل الذكاء
 الاصطناعي شاشتك وفأرتك ولوحة مفاتيحك ونوافذك. يعمل على Windows وmacOS وLinux،
 على جهازك، بلا سحابة وبلا حساب.

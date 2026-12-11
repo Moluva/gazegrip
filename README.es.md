@@ -11,6 +11,12 @@
 
 [English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · **Español** · [العربية](README.ar.md)
 
+<p align="center">
+  <a href="docs/images/gazegrip-demo.mp4"><img src="docs/images/gazegrip-demo.gif" width="900" alt="Un agente de IA abre Discord, elige el servidor Moluva, abre #general y marca 14 recuadros OCR"></a>
+</p>
+
+*Once segundos, un modelo solo de texto: abrir Discord, encontrar el servidor, leer el canal y verificar cada recuadro marcado. [MP4 en calidad completa](docs/images/gazegrip-demo.mp4).*
+
 gazegrip es un servidor [MCP](https://modelcontextprotocol.io) local que le da a un
 agente de IA tu pantalla, ratón, teclado y ventanas. Funciona en Windows, macOS y
 Linux, en tu máquina, sin nube y sin cuenta.
