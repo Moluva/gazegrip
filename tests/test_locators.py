@@ -90,11 +90,11 @@ def _clean_cache():
 
 def _menu() -> list[TextBlock]:
     return [
-        TextBlock(text="/rank", score=1.0, left=100, top=100, width=50, height=16),
-        TextBlock(text="Rank Card", score=1.0, left=160, top=101, width=90, height=14),
-        TextBlock(text="Tatsu", score=1.0, left=500, top=102, width=45, height=14),
-        TextBlock(text="/rank", score=1.0, left=100, top=130, width=50, height=16),
-        TextBlock(text="OtherBot", score=1.0, left=500, top=131, width=60, height=14),
+        TextBlock(text="Export", score=1.0, left=100, top=100, width=50, height=16),
+        TextBlock(text="PDF", score=1.0, left=160, top=101, width=90, height=14),
+        TextBlock(text="Photos", score=1.0, left=500, top=102, width=45, height=14),
+        TextBlock(text="Export", score=1.0, left=100, top=130, width=50, height=16),
+        TextBlock(text="PNG", score=1.0, left=500, top=131, width=60, height=14),
     ]
 
 
@@ -109,7 +109,7 @@ def test_click_text_refuses_duplicate_rows_by_default(monkeypatch) -> None:
     _patch_ocr(monkeypatch, _menu())
     ctx = FakeContext(blocks=_menu())
 
-    result = click_text(ctx, "/rank")
+    result = click_text(ctx, "Export")
 
     assert result["clicked"] is False
     assert result["ambiguous"] is True
@@ -121,37 +121,37 @@ def test_click_text_context_selects_the_right_row(monkeypatch) -> None:
     _patch_ocr(monkeypatch, _menu())
     ctx = FakeContext(blocks=_menu())
 
-    result = click_text(ctx, "/rank", context="Tatsu")
+    result = click_text(ctx, "Export", context="PDF")
 
     assert result["clicked"] is True
-    assert "Tatsu" in result["row_text"]
+    assert "PDF" in result["row_text"]
     assert result["ambiguous"] is False
     assert len(ctx.pointer.clicks) == 1
     x, _y = ctx.pointer.clicks[0]
-    assert 100 <= x <= 150  # the "/rank" label, not the bot name at x=500
+    assert 100 <= x <= 150  # the "Export" label, not the format word at x=500
 
 
 def test_click_text_index_is_a_deliberate_choice(monkeypatch) -> None:
     _patch_ocr(monkeypatch, _menu())
     ctx = FakeContext(blocks=_menu())
 
-    result = click_text(ctx, "/rank", index=1)
+    result = click_text(ctx, "Export", index=1)
 
     assert result["clicked"] is True
-    assert "OtherBot" in result["row_text"]
+    assert "PNG" in result["row_text"]
     assert len(ctx.pointer.clicks) == 1
 
 
 def test_find_text_reports_rows_and_ambiguity(monkeypatch) -> None:
     _patch_ocr(monkeypatch, _menu())
 
-    result = find_text_raw(FakeContext(), "/rank")
+    result = find_text_raw(FakeContext(), "Export")
 
     assert result["found"] is True
     assert result["ambiguous"] is True
     assert len(result["rows"]) == 2
 
-    narrowed = find_text_raw(FakeContext(), "/rank", context="Tatsu")
+    narrowed = find_text_raw(FakeContext(), "Export", context="PDF")
     assert narrowed["ambiguous"] is False
     assert len(narrowed["rows"]) == 1
 
@@ -258,12 +258,12 @@ def test_click_text_ask_returns_a_question_instead_of_clicking(monkeypatch) -> N
     _patch_ocr(monkeypatch, _menu())
     ctx = FakeContext(blocks=_menu())
 
-    result = click_text(ctx, "/rank", on_ambiguous="ask")
+    result = click_text(ctx, "Export", on_ambiguous="ask")
 
     assert result["kind"] == "needs_choice"
     assert result["clicked"] is False
     assert len(result["options"]) == 2
-    assert result["options"][0].startswith("/rank")
+    assert result["options"][0].startswith("Export")
     assert "Which one" in result["question"]
     assert ctx.pointer.clicks == []
 
@@ -309,12 +309,12 @@ def test_click_text_expect_text_reports_verified(monkeypatch) -> None:
 
     monkeypatch.setattr("gazegrip.core.ops_wait.wait_for_text", fake_wait)
 
-    result = click_text(ctx, "/rank", context="Tatsu", expect_text="Rank Card")
+    result = click_text(ctx, "Export", context="PDF", expect_text="Exported")
 
     assert result["clicked"] is True
     assert result["verified"] is True
-    assert result["verification"]["expect_text"] == "Rank Card"
-    assert seen["text"] == "Rank Card"
+    assert result["verification"]["expect_text"] == "Exported"
+    assert seen["text"] == "Exported"
 
 
 def test_click_text_expect_text_failure_is_not_reported_as_success(monkeypatch) -> None:
@@ -326,7 +326,7 @@ def test_click_text_expect_text_failure_is_not_reported_as_success(monkeypatch) 
         lambda *_args, **_kwargs: {"satisfied": False, "elapsed_s": 10.0},
     )
 
-    result = click_text(ctx, "/rank", context="Tatsu", expect_text="Rank Card")
+    result = click_text(ctx, "Export", context="PDF", expect_text="Exported")
 
     assert result["clicked"] is True
     assert result["verified"] is False

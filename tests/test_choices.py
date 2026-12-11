@@ -6,9 +6,9 @@ from gazegrip.core.choices import MAX_OPTIONS, label, needs_choice, options
 
 
 def test_text_label_keeps_the_visible_word_and_position() -> None:
-    row = {"text": "/rank  Rank Card  Tatsu", "center": [125, 108]}
+    row = {"text": "Export  PDF  Photos", "center": [125, 108]}
 
-    assert label("text", row) == "/rank Rank Card Tatsu @ 125,108"
+    assert label("text", row) == "Export PDF Photos @ 125,108"
 
 
 def test_ui_label_names_the_role() -> None:

@@ -48,7 +48,7 @@ All notable changes to this project are documented here. The format follows
   invalidates it, and replies carry `cached`.
 - `wait_for_text` / `wait_for_image` only re-run OCR/template matching when the
   pixels changed, and report `ocr_runs` / `match_runs`.
-- `docs/AGENT_PLAYBOOK.md` and `examples/discord_tatsu_rank.json`.
+- `docs/AGENT_PLAYBOOK.md`, including a worked ambiguity recipe.
 
 ### Changed
 

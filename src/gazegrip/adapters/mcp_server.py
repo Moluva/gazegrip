@@ -447,7 +447,7 @@ def create_server(
         kind="timeout". Use this instead of `wait(seconds)` after clicking or
         sending a command. `until="disappear"` waits for a spinner to go away.
         `context` requires the same visual row to contain that word, so
-        `text="/rank", context="Tatsu"` waits for Tatsu's menu entry
+        `text="Export", context="PDF"` waits for the PDF menu entry
         specifically.
         """
         try:
@@ -791,7 +791,7 @@ def create_server(
         a control has no accessibility name. Try `scale=2` for small labels.
         The reply includes `rows` (visual lines) and `ambiguous`; when two lines
         match, pass `context` with a word that only appears on the intended row
-        (e.g. `context="Tatsu"` for that bot's `/rank` entry).
+        (e.g. `context="PDF"` for the "Export as PDF" entry).
         """
         try:
             return {
@@ -829,9 +829,9 @@ def create_server(
         """List candidate rows for a label and say whether it is ambiguous.
 
         Use this before clicking a menu entry. If two entries share a label
-        (two `/rank` commands from different bots), pass `context` with the
-        app/bot name shown on the same row. Each row carries `text`, `center`
-        and `bounds`, so the caller can choose deliberately.
+        (two "Export" commands, one for PDF and one for an image), pass
+        `context` with a word shown on the same row. Each row carries `text`,
+        `center` and `bounds`, so the caller can choose deliberately.
         """
         try:
             return {"ok": True, **ops_vision.pick_text(

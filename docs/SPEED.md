@@ -39,14 +39,14 @@ tokens before any reasoning.
 Fold verification into the action instead:
 
 ```text
-# four turns, three screenshots
-find_text("Rank")
+# four turns, two screenshots
+find_text("Export")
 screenshot()
 mouse_click(450, 720)
 screenshot()
 
 # one turn, no image
-click_text("Rank", context="Tatsu", expect_text="Rank Card", timeout_s=10)
+click_text("Export", context="PDF", expect_text="Exported", timeout_s=10)
 ```
 
 `expect_text` waits for the result and sets `verified: true|false`. The agent
@@ -83,4 +83,4 @@ the same field at two scales and comparing is a cheap way to catch misreads
 - [ ] Is this image for me, or only for a human? If human, use `include_image=false`.
 - [ ] Does the action already verify itself (`expect_text`)?
 - [ ] Did I wait on state (`wait_for_*`) instead of `wait(seconds)`?
-- [ ] If the target is ambiguous, did I ask or refuse — never pick at random?
+- [ ] If the target is ambiguous, did I ask or refuse, and never pick at random?

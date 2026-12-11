@@ -7,16 +7,16 @@ The runner records PASS/FAIL per step and stops at the first failure unless
 Example::
 
     {
-      "name": "discord /rank",
+      "name": "notes save and verify",
       "defaults": {"timeout_s": 20},
       "steps": [
-        {"action": "focus", "query": "Discord"},
-        {"action": "click_text", "text": "message"},
-        {"action": "type", "text": "/rank"},
-        {"action": "key", "combo": "enter"},
-        {"action": "wait_for_text", "text": "rank card"},
-        {"action": "assert_text", "text": "your username"},
-        {"action": "screenshot", "save": "snapshots/rank.png", "mark": "ocr"}
+        {"action": "focus", "query": "Notes"},
+        {"action": "click_text", "text": "New note"},
+        {"action": "type", "text": "Release checklist"},
+        {"action": "key", "combo": "ctrl+s"},
+        {"action": "wait_for_text", "text": "Saved"},
+        {"action": "assert_text", "text": "Release checklist"},
+        {"action": "screenshot", "save": "snapshots/notes.png", "mark": "ocr"}
       ]
     }
 

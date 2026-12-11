@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two buttons, one name</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  body { background: radial-gradient(circle at 50% 0%, #1c2331 0%, #0c0f15 60%, #07090d 100%); }
+  .win {
+    left: 90px; top: 40px; width: 1100px; height: 620px;
+    background: #121620; border: 1px solid #2a3142; border-radius: 12px;
+  }
+  .bar {
+    height: 48px; background: #171c28; border-bottom: 1px solid #242b3a;
+    color: #8b95a9; font-size: 13px;
+  }
+  .dots { top: 18px; }
+  .head { position: absolute; left: 30px; top: 70px; color: #f2f6fd; font-size: 24px; font-weight: 800; }
+  .sub { position: absolute; left: 30px; top: 104px; color: #79859a; font-size: 12px; }
+
+  .cols { position: absolute; left: 30px; top: 142px; display: flex; gap: 28px; }
+  .pane { position: relative; width: 500px; height: 232px; border-radius: 12px; background: #141a26; border: 1px solid #263044; padding: 20px; }
+  .pane h3 { color: #eef3fb; font-size: 16px; font-weight: 700; }
+  .pane p { margin-top: 6px; color: #6f7d94; font-size: 12px; line-height: 1.5; }
+  .row { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
+  .av { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #5b8cff, #9b6bff); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; }
+  .av.b { background: linear-gradient(135deg, #ff8a5b, #d84f7a); }
+  .nm { color: #d7e0ef; font-size: 13px; font-weight: 600; }
+  .meta { margin-left: auto; color: #5f6c82; font-size: 11px; }
+  .join { position: absolute; left: 20px; bottom: 20px; height: 38px; padding: 0 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; }
+  .join.a { background: #2b5fd9; color: #fff; box-shadow: 0 8px 20px rgba(43,95,217,.35); }
+  .join.b { background: #1d7a54; color: #eafff5; box-shadow: 0 8px 20px rgba(29,122,84,.3); }
+
+  .ask {
+    position: absolute; left: 270px; bottom: 20px; width: 560px;
+    background: #0d1119; border: 1px solid #303a4f; border-radius: 14px;
+    box-shadow: 0 22px 60px rgba(0,0,0,.55); padding: 16px 18px;
+  }
+  .ask .who { display: flex; align-items: center; gap: 9px; color: #7f8ba0; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .ask .who i { width: 9px; height: 9px; border-radius: 50%; background: #5b8cff; box-shadow: 0 0 10px #5b8cff; }
+  .ask .q { margin-top: 8px; color: #eef3fb; font-size: 15px; font-weight: 700; }
+  .ask .opts { margin-top: 12px; display: flex; gap: 10px; }
+  .opt { height: 36px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; }
+  .opt .n { width: 20px; height: 20px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .opt.one { background: #2a230f; border: 1px solid #7a5c00; color: #ffe9a8; }
+  .opt.one .n { background: #ffd33d; color: #2a2307; }
+  .opt.two { background: #10241b; border: 1px solid #26784f; color: #c4f5dc; }
+  .opt.two .n { background: #78ff78; color: #08270f; }
+  .ask .hint { margin-top: 10px; color: #6f7d94; font-size: 11px; }
+  .status { position: absolute; left: 0; bottom: 0; width: 1280px; height: 40px; background: #0a0d13; border-top: 1px solid #1d2432; color: #6f7d94; font-size: 12px; display: flex; align-items: center; padding-left: 26px; }</style>
+</head>
+<body>
+  <div class="win">
+    <div class="bar">
+      <span class="dots"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i></span>
+      Arena · Lobby
+    </div>
+    <div class="head">Lobby</div>
+    <div class="sub">Two panels. One label. The agent has to ask.</div>
+
+    <div class="cols">
+      <div class="pane">
+        <h3>Party invites</h3>
+        <p>Nova invited you to a ranked duo queue.</p>
+        <div class="row"><span class="av">N</span><span class="nm">Nova</span><span class="meta">Ranked Duo · 2 min ago</span></div>
+        <div class="join a" data-ocr="Join">Join</div>
+      </div>
+
+      <div class="pane">
+        <h3>Open matches</h3>
+        <p>3 players are waiting in a public room.</p>
+        <div class="row"><span class="av b">R</span><span class="nm">Rook</span><span class="meta">Quick Match · 1 slot left</span></div>
+        <div class="join b" data-ocr="Join">Join</div>
+      </div>
+    </div>
+
+    <div class="ask">
+      <div class="who"><i></i>gazegrip · needs a choice</div>
+      <div class="q">Two controls say "Join". Which one should I click?</div>
+      <div class="opts">
+        <span class="opt one"><span class="n">1</span>Left · party invite</span>
+        <span class="opt two"><span class="n">2</span>Right · open match</span>
+      </div>
+      <div class="hint">Nothing is clicked until you choose.</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var items = [];
+      document.querySelectorAll("[data-ocr]").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        items.push({ label: el.getAttribute("data-ocr"), x: r.left, y: r.top, w: r.width, h: r.height });
+      });
+      var pre = document.createElement("pre");
+      pre.id = "ocr-rects";
+      pre.style.display = "none";
+      pre.textContent = JSON.stringify(items);
+      document.body.appendChild(pre);
+    })();
+  </script>
+</body>
+</html>
+

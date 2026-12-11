@@ -59,7 +59,7 @@ def wait_for_text(
     """Wait until text appears (``until="appear"``) or disappears.
 
     ``context`` requires the same visual row to contain that word too, which
-    makes menu waits specific (``text="/rank", context="Tatsu"``).
+    makes menu waits specific (``text="Export", context="PDF"``).
 
     OCR runs only when the pixels actually changed (``change_threshold`` is the
     fraction of changed pixels that counts as a change). Polling an unchanged

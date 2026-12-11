@@ -18,8 +18,8 @@ def test_normalize_keeps_other_scripts() -> None:
 
 def test_match_score_levels() -> None:
     assert match_score("rank", "rank") == 1.0
-    assert match_score("rank", "viewing rank card") == 0.9
-    assert match_score("viewing rank card", "rank card") == 0.8
+    assert match_score("export", "viewing export log") == 0.9
+    assert match_score("viewing export log", "export log") == 0.8
 
 
 def test_match_score_uses_ocr_confidence_for_fuzzy_matches() -> None:

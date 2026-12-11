@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>gazegrip on GitHub</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  body { background: #1b1f24; }
+  .win { left: 50px; top: 20px; width: 1180px; height: 680px; background: #ffffff; border-radius: 10px; overflow: hidden; }
+  .bar { height: 44px; background: #f6f8fa; border-bottom: 1px solid #d0d7de; color: #57606a; font-size: 12px; }
+  .dots { left: 16px; top: 16px; }
+  .gh-url { position: absolute; left: 110px; top: 8px; width: 560px; height: 28px; border-radius: 14px; background: #ffffff; border: 1px solid #d0d7de; display: flex; align-items: center; padding-left: 14px; color: #57606a; font-size: 12px; }
+
+  .gh-top { position: absolute; left: 0; top: 44px; right: 0; height: 40px; background: #24292f; display: flex; align-items: center; padding: 0 18px; gap: 14px; }
+  .gh-top .mark { width: 22px; height: 22px; border-radius: 50%; background: #ffffff; }
+  .gh-top .search { width: 260px; height: 26px; border-radius: 6px; background: #32383f; border: 1px solid #444c56; color: #8b949e; font-size: 12px; display: flex; align-items: center; padding-left: 10px; }
+  .gh-top .sp { margin-left: auto; }
+  .gh-top .ico { width: 20px; height: 20px; border-radius: 4px; background: #3a4149; }
+
+  .gh-repo { position: absolute; left: 0; top: 84px; right: 0; height: 96px; background: #ffffff; border-bottom: 1px solid #d0d7de; padding: 22px 30px 0 30px; }
+  .gh-title { display: inline-flex; align-items: center; gap: 10px; }
+  .gh-title .org { color: #0969da; font-size: 20px; }
+  .gh-title .sep { color: #8c959f; font-size: 20px; }
+  .gh-title .name { color: #0969da; font-size: 20px; font-weight: 700; }
+  .gh-title .pub { margin-left: 4px; padding: 2px 8px; border: 1px solid #d0d7de; border-radius: 12px; color: #57606a; font-size: 11px; font-weight: 600; }
+  .gh-desc { margin-top: 8px; color: #57606a; font-size: 13px; }
+  .gh-actions { position: absolute; right: 30px; top: 24px; display: flex; gap: 8px; width: max-content; }
+  .gh-btn { flex: 0 0 auto; white-space: nowrap; height: 30px; padding: 0 12px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; color: #24292f; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .gh-btn b { background: #eaeef2; border-radius: 10px; padding: 1px 6px; font-size: 11px; color: #57606a; }
+  .gh-btn.starred { color: #0969da; }
+
+  .gh-tabs { position: absolute; left: 0; top: 180px; right: 0; height: 44px; border-bottom: 1px solid #d0d7de; display: flex; align-items: center; padding: 0 30px; gap: 26px; background: #ffffff; }
+  .gh-tabs .t { color: #24292f; font-size: 13px; height: 44px; display: flex; align-items: center; }
+  .gh-tabs .t.on { border-bottom: 2px solid #fd8c73; font-weight: 600; }
+  .gh-tabs .t span { margin-left: 6px; background: #eaeef2; border-radius: 10px; padding: 1px 7px; font-size: 11px; color: #57606a; }
+
+  .gh-body { position: absolute; left: 0; top: 224px; right: 0; bottom: 0; background: #ffffff; }
+  .gh-main { position: absolute; left: 30px; top: 20px; width: 820px; }
+  .gh-branch { display: flex; align-items: center; gap: 8px; }
+  .gh-select { height: 32px; padding: 0 12px; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; color: #24292f; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .gh-mini { color: #0969da; font-size: 12px; margin-left: 6px; }
+  .gh-code { margin-left: auto; height: 32px; padding: 0 14px; border-radius: 6px; background: #1f883d; color: #ffffff; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+
+  .gh-files { position: absolute; left: 30px; top: 72px; width: 820px; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+  .gh-fh { height: 32px; background: #f6f8fa; border-bottom: 1px solid #d0d7de; display: flex; align-items: center; padding: 0 16px; color: #57606a; font-size: 11px; }
+  .gh-fh .c1 { width: 300px; }
+  .gh-fh .c2 { flex: 1; }
+  .gh-fh .c3 { width: 110px; text-align: right; }
+  .gh-f { height: 30px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid #eaeef2; font-size: 12px; color: #24292f; }
+  .gh-f:last-child { border-bottom: 0; }
+  .gh-f .c1 { width: 300px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .gh-f .c2 { flex: 1; color: #57606a; font-size: 11px; }
+  .gh-f .c3 { width: 110px; text-align: right; color: #8c959f; font-size: 11px; }
+  .gh-i { width: 14px; height: 14px; border-radius: 3px; background: #ddf4ff; border: 1px solid #54aeff; }
+  .gh-i.doc { background: #f6f8fa; border-color: #afb8c1; }
+
+  .gh-readme { position: absolute; left: 30px; top: 284px; width: 820px; border: 1px solid #d0d7de; border-radius: 8px; }
+  .gh-rh { height: 38px; background: #f6f8fa; border-bottom: 1px solid #d0d7de; display: flex; align-items: center; padding: 0 16px; color: #24292f; font-size: 12px; font-weight: 700; }
+  .gh-rh .pen { margin-left: auto; color: #57606a; font-size: 11px; font-weight: 400; }
+  .gh-rc { padding: 8px 14px; }
+  .gh-rc h1 { color: #1f2328; font-size: 20px; font-weight: 700; }
+  .gh-rc .tagline { margin-top: 3px; color: #57606a; font-size: 12px; }
+  .gh-rc .badges { margin-top: 7px; display: flex; gap: 6px; }
+  .gh-rc .badge { height: 18px; border-radius: 3px; padding: 0 7px; display: flex; align-items: center; font-size: 10px; font-weight: 700; }
+  .gh-rc .b1 { background: #1f883d; color: #fff; }
+  .gh-rc .b2 { background: #0969da; color: #fff; }
+  .gh-rc .b3 { background: #6f42c1; color: #fff; }
+  .gh-rc p { margin-top: 6px; color: #1f2328; font-size: 10.5px; line-height: 1.45; }
+
+  .gh-side { position: absolute; right: 30px; top: 20px; width: 290px; }
+  .gh-card { border-bottom: 1px solid #d0d7de; padding-bottom: 16px; margin-bottom: 30px; }
+  .gh-card .h { color: #24292f; font-size: 13px; font-weight: 700; }
+  .gh-card .txt { margin-top: 8px; color: #57606a; font-size: 12px; line-height: 1.5; }
+  .gh-card .row { margin-top: 8px; color: #57606a; font-size: 12px; }
+  .gh-card .row b { color: #24292f; }
+  .gh-card .rel { margin-top: 10px; display: flex; align-items: center; gap: 8px; }
+  .gh-card .rel .v { color: #0969da; font-size: 13px; font-weight: 700; }
+  .gh-card .rel .l { padding: 1px 7px; border: 1px solid #d0d7de; border-radius: 10px; color: #57606a; font-size: 10px; }
+  .gh-lang { margin-top: 12px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #24292f; }
+  .gh-lang .d { width: 10px; height: 10px; border-radius: 50%; background: #3572a5; }
+  .gh-lang .pct { margin-left: auto; color: #57606a; }
+  .gh-bar { margin-top: 8px; height: 8px; border-radius: 4px; background: #3572a5; overflow: hidden; display: flex; }
+  .gh-bar i { width: 12%; background: #eaeef2; }
+</style>
+</head>
+<body>
+  <div class="win">
+    <div class="bar">
+      <span class="dots"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i></span>
+      <span class="gh-url">github.com/Moluva/gazegrip</span>
+    </div>
+
+    <div class="gh-top">
+      <span class="mark"></span>
+      <span class="search">Search or jump to...</span>
+      <span class="sp"></span>
+      <span class="ico"></span><span class="ico"></span><span class="ico"></span>
+    </div>
+
+    <div class="gh-repo">
+      <div class="gh-title" data-ocr="Moluva / gazegrip">
+        <span class="org">Moluva</span><span class="sep">/</span><span class="name">gazegrip</span>
+        <span class="pub">Public</span>
+      </div>
+      <div class="gh-actions" data-ocr="Watch / Fork / Star">
+        <span class="gh-btn">Watch <b>84</b></span>
+        <span class="gh-btn">Fork <b>36</b></span>
+        <span class="gh-btn starred">Star <b>1.2k</b></span>
+      </div>
+    </div>
+
+    <div class="gh-tabs" data-ocr="Code / Issues / Pull requests / Actions">
+      <span class="t on">Code</span>
+      <span class="t">Issues <span>12</span></span>
+      <span class="t">Pull requests <span>3</span></span>
+      <span class="t">Actions</span>
+      <span class="t">Projects</span>
+      <span class="t">Wiki</span>
+      <span class="t">Security</span>
+      <span class="t">Insights</span>
+    </div>
+
+    <div class="gh-body">
+      <div class="gh-main">
+        <div class="gh-branch" data-ocr="main branch + Code button">
+          <span class="gh-select">main</span>
+          <span class="gh-mini">Go to file</span>
+          <span class="gh-mini">Add file</span>
+          <span class="gh-code">Code</span>
+        </div>
+      </div>
+
+      <div class="gh-files" data-ocr="File list">
+        <div class="gh-fh"><span class="c1">Name</span><span class="c2">Last commit message</span><span class="c3">Last updated</span></div>
+        <div class="gh-f"><span class="c1"><i class="gh-i"></i>src</span><span class="c2">split the wait loop out of ops</span><span class="c3">2 days ago</span></div>
+        <div class="gh-f"><span class="c1"><i class="gh-i"></i>docs</span><span class="c2">annotated screenshots and speed notes</span><span class="c3">3 days ago</span></div>
+        <div class="gh-f"><span class="c1"><i class="gh-i"></i>examples</span><span class="c2">keep one neutral scenario</span><span class="c3">4 days ago</span></div>
+        <div class="gh-f"><span class="c1"><i class="gh-i"></i>tests</span><span class="c2">81 passed</span><span class="c3">2 days ago</span></div>
+        <div class="gh-f"><span class="c1"><i class="gh-i doc"></i>README.md</span><span class="c2">document the ambiguity questions</span><span class="c3">2 days ago</span></div>
+      </div>
+
+      <div class="gh-readme" data-ocr="README panel">
+        <div class="gh-rh">README.md <span class="pen">Edit</span></div>
+        <div class="gh-rc">
+          <h1>gazegrip</h1>
+          <div class="tagline">Eyes and hands for AI agents.</div>
+          <div class="badges">
+            <span class="badge b1">PyPI 0.5.0</span>
+            <span class="badge b2">Python 3.10+</span>
+            <span class="badge b3">MCP</span>
+          </div>
+          <p>One local MCP server that lets any agent see the screen and use the mouse, keyboard and windows. OCR and the accessibility tree keep it useful even when the model cannot see images.</p>
+        </div>
+      </div>
+
+      <div class="gh-side">
+        <div class="gh-card" data-ocr="About">
+          <div class="h">About</div>
+          <div class="txt">Local MCP server that lets an AI agent see and control Windows, macOS and Linux.</div>
+          <div class="row"><b>Readme</b></div>
+          <div class="row"><b>MIT license</b></div>
+          <div class="row"><b>1.2k</b> stars · <b>84</b> watching · <b>36</b> forks</div>
+        </div>
+        <div class="gh-card" data-ocr="Releases">
+          <div class="h">Releases</div>
+          <div class="rel"><span class="v">v0.5.0</span><span class="l">Latest</span></div>
+          <div class="txt">Ask instead of guess.</div>
+        </div>
+        <div class="gh-card" data-ocr="Languages">
+          <div class="h">Languages</div>
+          <div class="gh-lang"><span class="d"></span>Python<span class="pct">98.7%</span></div>
+          <div class="gh-bar"><i></i></div>
+          <div class="gh-lang"><span class="d" style="background:#eaeef2;"></span>Other<span class="pct">1.3%</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var items = [];
+      document.querySelectorAll("[data-ocr]").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        items.push({ label: el.getAttribute("data-ocr"), x: r.left, y: r.top, w: r.width, h: r.height });
+      });
+      var pre = document.createElement("pre");
+      pre.id = "ocr-rects";
+      pre.style.display = "none";
+      pre.textContent = JSON.stringify(items);
+      document.body.appendChild(pre);
+    })();
+  </script>
+</body>
+</html>
+
+
+
+
+

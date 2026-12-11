@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game lobby</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  body { background: radial-gradient(circle at 30% 0%, #1d2433 0%, #0d1017 55%, #080a0e 100%); }
+  .win {
+    left: 70px; top: 40px; width: 1140px; height: 660px;
+    background: #121620; border: 1px solid #2a3142; border-radius: 12px;
+  }
+  .bar {
+    height: 48px; background: #171c28; border-bottom: 1px solid #242b3a;
+    color: #8b95a9; font-size: 13px;
+  }
+  .dots { top: 18px; }
+  .plate { position: absolute; right: 18px; top: 16px; display: flex; gap: 8px; align-items: center; color: #7c8798; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+
+  .rail { position: absolute; left: 0; top: 48px; width: 232px; bottom: 0; background: #0f131c; border-right: 1px solid #222938; }
+  .avatar { position: absolute; left: 24px; top: 26px; width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(135deg, #5b8cff, #9b6bff); }
+  .avatar::after { content: "N"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 24px; font-weight: 800; }
+  .who { position: absolute; left: 94px; top: 34px; color: #eef2f9; font-size: 16px; font-weight: 700; }
+  .lvl { position: absolute; left: 94px; top: 58px; color: #7f8ba0; font-size: 12px; }
+  .cred { position: absolute; left: 24px; top: 106px; right: 24px; height: 44px; border-radius: 8px; background: #171d29; border: 1px solid #242c3d; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: #cdd6e6; font-size: 12px; }
+  .cred b { color: #ffd76a; font-size: 13px; }
+  .rail .h { position: absolute; left: 24px; top: 176px; color: #6e7a8f; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .railnav { position: absolute; left: 12px; width: 208px; height: 38px; border-radius: 7px; display: flex; align-items: center; padding-left: 14px; color: #aeb9cc; font-size: 14px; }
+  .railnav.on { background: #1c2536; color: #f1f5fc; font-weight: 600; box-shadow: inset 3px 0 0 #5b8cff; }
+
+  .main { position: absolute; left: 232px; top: 48px; right: 0; bottom: 0; }
+  .head { position: absolute; left: 34px; top: 26px; color: #f2f6fd; font-size: 28px; font-weight: 800; letter-spacing: -.01em; }
+  .sub { position: absolute; left: 34px; top: 64px; color: #79859a; font-size: 13px; }
+  .modes { position: absolute; right: 34px; top: 30px; display: flex; gap: 6px; }
+  .modes span { padding: 7px 14px; border-radius: 16px; background: #161c28; border: 1px solid #242c3d; color: #8e9ab0; font-size: 12px; }
+  .modes .on { background: #223052; border-color: #33518c; color: #cfe0ff; }
+
+  .cards { position: absolute; left: 34px; top: 112px; width: 520px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { position: relative; height: 198px; border-radius: 12px; background: linear-gradient(160deg, #1a2232, #141a26); border: 1px solid #283248; padding: 18px; overflow: hidden; }
+  .card.hot { border-color: #3c5a9e; box-shadow: 0 0 0 1px #3c5a9e, 0 18px 40px rgba(30,60,140,.25); }
+  .card .k { color: #6f7d94; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .card .t { margin-top: 8px; color: #f2f6fd; font-size: 21px; font-weight: 800; }
+  .card .d { margin-top: 6px; color: #7d8aa0; font-size: 12px; line-height: 1.5; }
+  .card .art { position: absolute; right: -18px; bottom: -22px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #4d7bff, #243a86 60%, #16213f 100%); opacity: .45; }
+  .card .art.b { background: radial-gradient(circle at 40% 35%, #ff7a59, #8c2f2a 60%, #341717 100%); }
+  .btn { position: absolute; left: 18px; bottom: 18px; height: 38px; padding: 0 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; letter-spacing: .02em; }
+  .btn.play { background: linear-gradient(180deg, #6d95ff, #3f63d8); color: #fff; box-shadow: 0 8px 18px rgba(63,99,216,.35); }
+  .btn.ghost { background: #1b2331; border: 1px solid #2e3a52; color: #c6d2e6; }
+  .locked { position: absolute; left: 18px; bottom: 24px; color: #5f6c82; font-size: 12px; }
+
+  .right { position: absolute; right: 34px; top: 112px; width: 304px; }
+  .pane { position: relative; border-radius: 12px; background: #141a26; border: 1px solid #252e40; padding: 18px; margin-bottom: 14px; }
+  .pane:last-child { margin-bottom: 0; }
+  .pane .pt { color: #eef3fb; font-size: 14px; font-weight: 700; }
+  .pane .ps { margin-top: 3px; color: #6f7d94; font-size: 11px; }
+  .row { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  .pip { width: 34px; height: 34px; border-radius: 50%; background: #233049; border: 1px solid #33415c; display: flex; align-items: center; justify-content: center; color: #9fb2d4; font-size: 12px; font-weight: 700; }
+  .pip.empty { background: transparent; border-style: dashed; color: #4f5c72; }
+  .nm { color: #cbd6e8; font-size: 13px; }
+  .tagline { margin-left: auto; color: #5f6c82; font-size: 11px; }
+  .invite { position: absolute; right: 18px; top: 24px; height: 30px; padding: 0 14px; border-radius: 7px; background: #223052; border: 1px solid #33518c; color: #cfe0ff; font-size: 12px; font-weight: 700; display: flex; align-items: center; }
+  .server { margin-top: 20px; display: flex; align-items: center; justify-content: space-between; background: #10151f; border: 1px solid #242c3d; border-radius: 8px; padding: 10px 12px; }
+  .server .lab { color: #6f7d94; font-size: 11px; }
+  .server .val { color: #dbe4f3; font-size: 13px; font-weight: 700; }
+  .server .dotg { width: 8px; height: 8px; border-radius: 50%; background: #46d17f; box-shadow: 0 0 8px #46d17f; display: inline-block; margin-right: 7px; }
+
+  .chatbox { position: absolute; left: 34px; bottom: 22px; width: 520px; height: 50px; border-radius: 10px; background: #10151f; border: 1px solid #242c3d; display: flex; align-items: center; padding: 0 16px; color: #63708a; font-size: 13px; }
+  .chatbox .send { margin-left: auto; padding: 6px 16px; border-radius: 6px; background: #223052; color: #cfe0ff; font-size: 12px; font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="win">
+    <div class="bar">
+      <span class="dots"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i></span>
+      Arena · Lobby
+      <span class="plate">Season 12</span>
+    </div>
+
+    <div class="rail">
+      <div class="avatar"></div>
+      <div class="who">Nova</div>
+      <div class="lvl">Level 24 · 1,240 RP</div>
+      <div class="cred"><span>Credits</span><b>4,820</b></div>
+      <div class="h">Play</div>
+      <div class="railnav on" style="top: 198px;">Lobby</div>
+      <div class="railnav" style="top: 240px;">Match history</div>
+      <div class="railnav" style="top: 282px;">Collection</div>
+      <div class="h" style="top: 340px;">Social</div>
+      <div class="railnav" style="top: 362px;">Friends</div>
+      <div class="railnav" style="top: 404px;">Party</div>
+    </div>
+
+    <div class="main">
+      <div class="head">Lobby</div>
+      <div class="sub">Pick a mode, then invite your party.</div>
+      <div class="modes"><span class="on">Play</span><span>Store</span><span>Profile</span></div>
+
+      <div class="cards">
+        <div class="card hot">
+          <div class="k">Competitive</div>
+          <div class="t">Ranked Duo</div>
+          <div class="d">Two players, one queue.<br>Wins count toward your rank.</div>
+          <div class="art"></div>
+          <div class="btn play" data-ocr="Play">Play</div>
+        </div>
+        <div class="card">
+          <div class="k">Casual</div>
+          <div class="t">Quick Match</div>
+          <div class="d">Jump in solo and fill<br>the team automatically.</div>
+          <div class="art b"></div>
+          <div class="btn ghost">Play</div>
+        </div>
+        <div class="card">
+          <div class="k">Custom</div>
+          <div class="t">Private Room</div>
+          <div class="d">Set the rules and<br>share the room code.</div>
+          <div class="locked">Unlocks at level 30</div>
+        </div>
+        <div class="card">
+          <div class="k">Practice</div>
+          <div class="t">Training</div>
+          <div class="d">Warm up against bots<br>with no rank change.</div>
+          <div class="locked">Always open</div>
+        </div>
+      </div>
+
+      <div class="right">
+        <div class="pane">
+          <div class="pt">Party</div>
+          <div class="ps">1 of 2 slots filled</div>
+          <div class="invite" data-ocr="Invite friend">Invite friend</div>
+          <div class="row"><span class="pip">N</span><span class="nm">Nova</span><span class="tagline">Leader</span></div>
+          <div class="row" data-ocr="Open slot" style="margin-top: 20px;"><span class="pip empty">+</span><span class="nm">Open slot</span><span class="tagline">Empty</span></div>
+          <div class="server">
+            <span class="lab">Server</span>
+            <span class="val" data-ocr="EU West"><span class="dotg"></span>EU West</span>
+          </div>
+        </div>
+
+        <div class="pane">
+          <div class="pt">Friends online</div>
+          <div class="ps">3 of 12</div>
+          <div class="row"><span class="pip" style="background:#233a2e; border-color:#37624a; color:#bdf0d5;">R</span><span class="nm">Rook</span><span class="tagline">In lobby</span></div>
+          <div class="row"><span class="pip" style="background:#2a2540; border-color:#493f70; color:#d8c9ff;">M</span><span class="nm">Mira</span><span class="tagline">Playing</span></div>
+          <div class="row"><span class="pip" style="background:#3a2a22; border-color:#6b4a39; color:#ffd2b8;">K</span><span class="nm">Kilo</span><span class="tagline">Away</span></div>
+        </div>
+      </div>
+
+      <div class="chatbox" data-ocr="Message your party"><span>Message your party</span><span class="send">Send</span></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var items = [];
+      document.querySelectorAll("[data-ocr]").forEach(function (el) {
+        var r = el.getBoundingClientRect();
+        items.push({ label: el.getAttribute("data-ocr"), x: r.left, y: r.top, w: r.width, h: r.height });
+      });
+      var pre = document.createElement("pre");
+      pre.id = "ocr-rects";
+      pre.style.display = "none";
+      pre.textContent = JSON.stringify(items);
+      document.body.appendChild(pre);
+    })();
+  </script>
+</body>
+</html>
+
+
+
+
+

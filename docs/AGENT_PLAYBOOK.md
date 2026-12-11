@@ -19,12 +19,12 @@ never sleep when the state itself can tell you it is ready.
 
 Two controls can share one label in any app:
 
-- Slash commands from two bots that both register `/rank`.
+- Two commands named "Export" in one palette.
 - A dialog "Save" and the page's own "Save" behind it.
 - The same close icon on every card in a list.
 - Two text fields both labelled "Search".
 
-OCR sees the agent's **own typed text** too, so `wait_for_text("rank")` returns
+OCR sees the agent's **own typed text** too, so `wait_for_text("Export")` returns
 immediately and proves nothing. Fixed sleeps then make the run slow *and*
 unreliable.
 
@@ -32,45 +32,44 @@ unreliable.
 row**, not anywhere on screen. That is what distinguishes one menu line from an
 identically labelled one.
 
-## Worked example: Discord `/rank`
+## Worked example: two commands named Export
 
-Field report: the agent typed `/rank`, waited a long time, two `/rank` entries
-appeared, and it could not tell which one belonged to the Tatsu bot.
+The agent typed "Export" into a command palette. Two rows appeared, "Export as
+PDF" and "Export as image", and it clicked the first one. The wrong row opened.
 
 ### Correct sequence
 
 ```text
-window_focus("Discord")
-wait_for_window("Discord", state="focused")
-click_text("message")                          # focus the message box
-type_text("/rank")
-wait_for_text("/rank", context="Tatsu", timeout_s=5)
-pick_text("/rank", context="Tatsu")             # expect ambiguous=false
-click_text("/rank", context="Tatsu")
-key_press("enter")
-wait_for_text("Rank Card", timeout_s=30)        # the response, not the echo
-screenshot(mark="ocr", save="snapshots/tatsu_rank.png")
+window_focus("Notes")
+wait_for_window("Notes", state="focused")
+click_text("Search commands")                  # focus the palette
+type_text("Export")
+wait_for_text("Export", context="PDF", timeout_s=5)
+pick_text("Export", context="PDF")             # expect ambiguous=false
+click_text("Export", context="PDF")
+wait_for_text("Exported", timeout_s=30)        # the result, not the echo
+screenshot(mark="ocr", save="snapshots/export.png")
 ```
 
 Why this works:
 
-- `context` is matched inside the same visual row. `"/rank"` + `"Tatsu"` only
-  exists on Tatsu's suggestion, no matter how many other bots also have it.
+- `context` is matched inside the same visual row. `"Export"` + `"PDF"` exists
+  only on the PDF row, no matter how many other rows share the label.
 - `pick_text` returns every candidate row with `text`, `center` and `bounds`.
   `ambiguous=true` means "do not click yet".
-- `click_text` now defaults to `require_unique=true`: if the context did not
-  narrow it down, the call refuses and shows the candidates instead of guessing.
-- The final wait targets the answer (`Rank Card`, the username, a score) — not
-  the word the agent itself typed.
+- `click_text` defaults to `require_unique=true`: if the context did not narrow
+  it down, the call refuses and shows the candidates instead of guessing.
+- The final wait targets the result (`Exported`), not the word the agent itself
+  typed.
 
-### If the row does not show the bot name
+### If the row does not show the qualifier
 
-Some clients only show the command description. Use `pick_text` and choose by
-`index`, or `click_image` on the bot's avatar:
+Some palettes only show a description. Use `pick_text` and choose by `index`, or
+`click_image` on the row icon:
 
 ```text
-pick_text("/rank")              # inspect candidates and their row text
-click_text("/rank", index=1)    # deliberate choice, not a guess
+pick_text("Export")              # inspect candidates and their row text
+click_text("Export", index=1)    # deliberate choice, not a guess
 ```
 
 Keyboard selection works too, but only after you know which row is correct:
@@ -114,7 +113,7 @@ ask_user("Which account?", ["work", "personal"])
 ```
 
 Clients that implement MCP elicitation show the options natively. Otherwise the
-call returns `kind="unsupported"` with the same options — ask in the chat, then
+call returns `kind="unsupported"` with the same options. Ask in the chat, then
 retry with `index=N`. In an unattended run, stop at the refusal: it is the
 correct answer when nobody can choose.
 
@@ -125,7 +124,7 @@ pick_text("Delete")
 click_text("Delete", context="Draft")   # the row that also says "Draft"
 ```
 
-If no word distinguishes the rows, use `index` from `pick_text` — and verify
+If no word distinguishes the rows, use `index` from `pick_text`, then verify
 afterwards, because position is the weakest signal.
 
 ## Menus and lists in general
@@ -150,7 +149,7 @@ afterwards, because position is the weakest signal.
 - If a tool says `cached: true` and you need a guaranteed fresh read, perform a
   harmless input (or wait for a change) and read again, or set
   `GAZEGRIP_CACHE_MS=0`.
-- Verify inside the action: `click_text(..., expect_text="Rank Card")` returns
+- Verify inside the action: `click_text(..., expect_text="Exported")` returns
   `verified`, so the follow-up screenshot is unnecessary.
 - Ask for proof without paying for it: `screenshot(save=..., include_image=false)`
   writes the file and sends no image.
@@ -172,6 +171,6 @@ The measured numbers and a full checklist are in
 
 ## Electron and Chromium apps
 
-Discord, Slack and VS Code often expose empty accessibility panes. In those
+Slack, Teams and VS Code often expose empty accessibility panes. In those
 apps OCR is the reliable path; check `find_text` first, then
 `find_image` with a crop of the control, and use raw coordinates last.

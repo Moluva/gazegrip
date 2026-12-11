@@ -112,8 +112,8 @@ def match_rows(
     """Find the visual rows that contain ``text``.
 
     ``context`` narrows the result to rows that also contain that word. That is
-    how a menu entry is told apart from an identical one from another app: two
-    ``/rank`` commands, one whose row says ``Tatsu`` and one that does not.
+    how a menu entry is told apart from an identical one: two ``Export``
+    commands, one whose row says ``PDF`` and one that does not.
     """
     needle = normalize(text)
     context_needle = normalize(context) if context else None
